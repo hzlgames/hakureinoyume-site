@@ -12,12 +12,12 @@ export async function verifySubtitleMediaAccess(url: string) {
   await response.body?.cancel().catch(() => {});
   if (!response.ok || response.headers.get("content-type")?.includes("text/html")) throw new Error("当前账号无法访问课节媒体。");
 }
-export async function authorizeSubtitleLesson(userId: string, identity: SubtitleIdentity) {
+export async function authorizeSubtitleLesson(userId: string, identity: SubtitleIdentity, refresh = false) {
   const key = `${userId}:${lessonKey(identity)}`;
   // getLiveApi checks the user's current saved credentials even on an access-cache hit.
-  const api = await getLiveApi(userId);
+  const api = await getLiveApi(userId, refresh);
   const cached = access.get(key);
-  if (cached && cached.api === api && cached.until > Date.now()) return cached.lesson;
+  if (!refresh && cached && cached.api === api && cached.until > Date.now()) return cached.lesson;
   const lesson = (await api.lessons(identity.courseId, true)).find(l => l.subId === identity.subId);
   if (!lesson) throw new Error("当前账号无法访问该课节。");
   if (lesson.status === "1") {

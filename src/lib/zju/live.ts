@@ -7,11 +7,11 @@ import { createAuthenticatedLiveApi, createLiveApi, scanLive } from "./live-core
 
 // Bounded, account-isolated directory caches; every request rechecks saved credentials.
 const sessions = new Map<string, { key: string; expires: number; api: Promise<ReturnType<typeof createLiveApi>> }>();
-export async function getLiveApi(userId: string) {
+export async function getLiveApi(userId: string, refresh = false) {
   const secret = await getZjuSecret(userId);
   const key = createHash("sha256").update(JSON.stringify([secret.username, secret.password])).digest("hex");
   const hit = sessions.get(userId);
-  if (hit?.key === key && hit.expires > Date.now()) return hit.api;
+  if (!refresh && hit?.key === key && hit.expires > Date.now()) return hit.api;
   const api = buildClassroomClient(secret).then(createAuthenticatedLiveApi);
   if (sessions.size >= 50) sessions.delete(sessions.keys().next().value!);
   sessions.set(userId, { key, expires: Date.now() + 300000, api });

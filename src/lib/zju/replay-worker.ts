@@ -9,6 +9,7 @@ import { replayDuration, replayPcm } from "./replay-media";
 import { pollRecording, submitRecording, recordingExports, RECORDING_RESOURCE, type RecordingCue } from "./asr/recording";
 import { exportReplayTranscriptJobs } from "./replay-exports";
 import { pauseAlignedPcm, REPLAY_OVERLAP_MS, mergeReplayCues } from "./replay-chunks";
+import { ReplayOperationError, networkCode, replayDiagnostic, REPLAY_RECOVERY_LIMIT, replayRetryDelay } from "./replay-recovery";
 const ACTIVE = ["queued","running"];
 const LEASE_MS = 30000;
 export async function claimReplay(owner: string) {
@@ -17,7 +18,7 @@ export async function claimReplay(owner: string) {
     const now = new Date();
     const [live, replay] = await Promise.all([tx.zjuLiveSubtitle.count({ where: { status: "running", leaseUntil: { gt: now } } }),tx.zjuReplayTranscript.count({ where: { status: "running", leaseUntil: { gt: now } } })]);
     if (live + replay >= asrConcurrency()) return null;
-    const row = await tx.zjuReplayTranscript.findFirst({ where: { OR: [{ status: "queued" },{ status: "succeeded" },{ status: "running", leaseUntil: { lt: now } }], jobs: { some: { status: { in: ACTIVE } } } }, orderBy: { createdAt: "asc" } });
+    const row = await tx.zjuReplayTranscript.findFirst({ where: { OR: [{ status: "queued", OR: [{ retryAt: null }, { retryAt: { lte: now } }] },{ status: "succeeded" },{ status: "running", leaseUntil: { lt: now } }], jobs: { some: { status: { in: ACTIVE } } } }, orderBy: { createdAt: "asc" } });
     if (!row) return null;
     return tx.zjuReplayTranscript.update({ where: { id: row.id }, data: { status: "running", generation: { increment: 1 }, leaseOwner: owner, leaseUntil: new Date(Date.now()+LEASE_MS), error: null } });
   });
@@ -51,20 +52,42 @@ export async function commitReplayChunk(row: ZjuReplayTranscript, chunkId: strin
     await tx.zjuReplayTranscriptChunk.update({ where: { id: chunkId }, data: { status: "succeeded", cues: cues as Prisma.InputJsonValue } });
     const all = await tx.zjuReplayTranscriptChunk.findMany({ where: { transcriptId: row.id, status: "succeeded" }, orderBy: { startMs: "asc" } });
     const exports = recordingExports(mergeReplayCues(all.map(c=>({ startMs: c.startMs, audioStartMs: c.audioStartMs, cues: c.cues as RecordingCue[] ?? [] }))));
-    return tx.zjuReplayTranscript.update({ where: { id: row.id }, data: { processedMs: chunk.audioStartMs+chunk.durationMs, ...exports } });
+    return tx.zjuReplayTranscript.update({ where: { id: row.id }, data: { processedMs: chunk.audioStartMs+chunk.durationMs, retryCount: 0, retryAt: null, error: null, ...exports } });
   });
 }
-export type ReplayDependencies = { duration: typeof replayDuration; pcm: typeof replayPcm; submit: typeof submitRecording; poll: typeof pollRecording; export: (row: ZjuReplayTranscript, signal: AbortSignal) => Promise<void>; resolve: (row: ZjuReplayTranscript, signal: AbortSignal) => Promise<string> };
-const defaults: ReplayDependencies = { duration: replayDuration, pcm: replayPcm, submit: submitRecording, poll: pollRecording, export: exportReplayTranscriptJobs, resolve: async (row, signal) => {
+export type ReplayDependencies = { duration: typeof replayDuration; pcm: typeof replayPcm; submit: typeof submitRecording; poll: typeof pollRecording; export: (row: ZjuReplayTranscript, signal: AbortSignal) => Promise<void>; resolve: (row: ZjuReplayTranscript, signal: AbortSignal, refresh?: boolean) => Promise<string> };
+const defaults: ReplayDependencies = { duration: replayDuration, pcm: replayPcm, submit: submitRecording, poll: pollRecording, export: exportReplayTranscriptJobs, resolve: async (row, signal, refresh) => {
   const jobs = await prisma.zjuToolJob.findMany({ where: { replayTranscriptId: row.id, status: { in: ACTIVE } }, select: { userId: true }, orderBy: { createdAt: "asc" } });
+  let temporary = false;
   for (const {userId} of jobs) {
     signal.throwIfAborted();
-    try { const lesson = await authorizeReplay(userId,row.courseId,row.subId); signal.throwIfAborted(); return lesson.playbackUrl!; } catch { signal.throwIfAborted(); }
+    try { const lesson = await authorizeReplay(userId,row.courseId,row.subId,refresh); signal.throwIfAborted(); return lesson.playbackUrl!; }
+    catch (error) {
+      signal.throwIfAborted();
+      temporary ||= !!networkCode(error) || error instanceof Error && (error.name === "TimeoutError" || error instanceof TypeError || /HTTP (408|429|5\d\d)/.test(error.message));
+    }
   }
+  if (temporary) throw new ReplayOperationError("回放授权服务暂时无法连接，请稍后自动重试。", true, { stage: "resolve" });
   throw new Error("没有可访问此回放的有效请求者，请重新验证 ZJU 账号。");
 } };
+export async function readReplayMedia<T>(row: ZjuReplayTranscript, signal: AbortSignal, resolve: ReplayDependencies["resolve"], read: (url: string) => Promise<T>, retryDelayMs = 1000): Promise<T> {
+  for (let attempt = 0; ; attempt++) {
+    signal.throwIfAborted();
+    try {
+      const url = await resolve(row,signal,attempt > 0);
+      signal.throwIfAborted();
+      return await read(url);
+    } catch (error) {
+      signal.throwIfAborted();
+      if (!(error instanceof ReplayOperationError) || !error.retryable || attempt >= 2) throw error;
+      replayDiagnostic("media-retry", error, { transcriptId: row.id, startMs: row.processedMs, attempt: attempt + 1 });
+      await sleep(retryDelayMs * 2 ** attempt,undefined,{signal});
+    }
+  }
+}
 export async function runClaimedReplay(initial: ZjuReplayTranscript, apiKey: string, parent: AbortSignal, dependencies: ReplayDependencies = defaults) {
   let row = initial, busy = false, error: string | null = null, outcome = "queued";
+  let recovery: { retryCount: number; retryAt: Date | null } | undefined;
   const abort = new AbortController(), signal = abort.signal;
   const stop = () => abort.abort(); parent.addEventListener("abort",stop,{once:true}); if (parent.aborted) stop();
   const renew = async () => {
@@ -77,8 +100,7 @@ export async function runClaimedReplay(initial: ZjuReplayTranscript, apiKey: str
   const timer = setInterval(()=>void renew(),1000);
   try {
     if (!row.durationMs) {
-      const url = await dependencies.resolve(row,signal); signal.throwIfAborted();
-      const durationMs = await dependencies.duration(url,signal);
+      const durationMs = await readReplayMedia(row,signal,dependencies.resolve,url=>dependencies.duration(url,signal));
       const updated = await prisma.zjuReplayTranscript.updateMany({ where: fence(row), data: { durationMs } });
       if (!updated.count) throw new DOMException("转录已中止。","AbortError");
       row = { ...row, durationMs };
@@ -90,9 +112,8 @@ export async function runClaimedReplay(initial: ZjuReplayTranscript, apiKey: str
       let chunk = pending;
       if (!chunk) {
         // Resolve a fresh authorized URL for every chunk; never persist signed URLs.
-        const url = await dependencies.resolve(row,signal); signal.throwIfAborted();
         const audioStartMs = Math.max(0,row.processedMs-REPLAY_OVERLAP_MS);
-        let pcm: Buffer | null = await dependencies.pcm(url,audioStartMs,Math.min(60000,row.durationMs-audioStartMs),signal);
+        let pcm: Buffer | null = await readReplayMedia(row,signal,dependencies.resolve,url=>dependencies.pcm(url,audioStartMs,Math.min(60000,row.durationMs-audioStartMs),signal));
         const original = pcm;
         pcm = pauseAlignedPcm(pcm,audioStartMs+pcm.length/32 >= row.durationMs-100);
         const durationMs = Math.round(pcm.length/32);
@@ -102,8 +123,16 @@ export async function runClaimedReplay(initial: ZjuReplayTranscript, apiKey: str
           const prepared = await prepareReplayChunk(row,durationMs,audioStartMs); chunk = prepared.chunk;
           // Aborting after the reservation leaves a queryable id, never a blind paid retry.
           signal.throwIfAborted();
-          if (prepared.shouldSubmit) await dependencies.submit({ apiKey, requestId: chunk.requestId, resourceId: chunk.resourceId, pcm, signal, context: `${row.title.slice(0,64)}
-${row.txt.replace(/^\ufeff/,"").slice(-256)}` });
+          if (prepared.shouldSubmit) {
+            try { await dependencies.submit({ apiKey, requestId: chunk.requestId, resourceId: chunk.resourceId, pcm, signal, context: `${row.title.slice(0,64)}
+${row.txt.replace(/^\ufeff/,"").slice(-256)}` }); }
+            catch (error) {
+              signal.throwIfAborted();
+              if (!(error instanceof ReplayOperationError) || !error.retryable) throw error;
+              // Submission may have been accepted. Query this ID, never submit again.
+              replayDiagnostic("submit-uncertain-query-original", error, { transcriptId: row.id, requestId: chunk.requestId, startMs: row.processedMs });
+            }
+          }
         } finally { original.fill(0); pcm = null; }
       }
       signal.throwIfAborted();
@@ -115,14 +144,22 @@ ${row.txt.replace(/^\ufeff/,"").slice(-256)}` });
     }
     await dependencies.export(row,signal);
     outcome = "succeeded";
+    recovery = { retryCount: 0, retryAt: null };
   } catch (e) {
     if (!signal.aborted && !(e instanceof Error && e.name === "AbortError")) {
+      replayDiagnostic("run-interrupted", e, { transcriptId: row.id, startMs: row.processedMs, attempt: row.retryCount });
       outcome = e instanceof AsrBudgetError ? "limited" : "failed";
       error = e instanceof Error && /^(今日|火山引擎|当前分段|没有可访问|音频|回放|解码|识别结果|无法启动|无法确认)/.test(e.message) ? e.message : "转录暂时中断。已完成分段保留；重新导出会查询原任务，避免重复提交计费。";
+      if (e instanceof ReplayOperationError && e.retryable && row.retryCount < REPLAY_RECOVERY_LIMIT) {
+        const retryCount = row.retryCount + 1;
+        recovery = { retryCount, retryAt: new Date(Date.now()+replayRetryDelay(retryCount)) };
+        outcome = "queued";
+        error = `转录暂时中断，已保存进度，约 ${replayRetryDelay(retryCount)/1000} 秒后自动重试（${retryCount}/${REPLAY_RECOVERY_LIMIT}）。已提交分段只查询原任务。`;
+      }
     }
   } finally {
     clearInterval(timer); abort.abort(); parent.removeEventListener("abort",stop);
-    const updated = await prisma.zjuReplayTranscript.updateMany({ where: { id: row.id, status: "running", leaseOwner: row.leaseOwner, generation: row.generation }, data: { status: outcome, error, leaseOwner: null, leaseUntil: null } });
+    const updated = await prisma.zjuReplayTranscript.updateMany({ where: { id: row.id, status: "running", leaseOwner: row.leaseOwner, generation: row.generation }, data: { status: outcome, error, leaseOwner: null, leaseUntil: null, ...recovery } });
     if (updated.count) await synchronizeReplayJobs(await prisma.zjuReplayTranscript.findUniqueOrThrow({ where: { id: row.id } }));
   }
 }

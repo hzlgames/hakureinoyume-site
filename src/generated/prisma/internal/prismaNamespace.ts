@@ -2215,6 +2215,8 @@ export type ZjuLiveSubtitleGrantScalarFieldEnum = (typeof ZjuLiveSubtitleGrantSc
 
 
 export const ZjuReplayTranscriptScalarFieldEnum = {
+  retryCount: 'retryCount',
+  retryAt: 'retryAt',
   id: 'id',
   lessonKey: 'lessonKey',
   courseId: 'courseId',

@@ -16,7 +16,7 @@
 
 每段最多 60 秒、16 kHz 单声道 16-bit PCM，严格以采样数截断；45–60 秒之间优先找至少 300 ms 的低能量停顿，在停顿中间切分，无合适停顿才截到上限。相邻段重叠 1.5 秒，合并时校正实际音频起点并去除边界重复前缀；标题和最近 256 字转写通过官方 `corpus.context`（`dialog_ctx`）传递，辅助专有名词及语境。末段保留完整音频。重叠额外用量也进入同一预算，连续满段约增加 2.6%，短段略高；不保证与整课识别质量等同。最大 1,920,000 字节 PCM，加 WAV 头后以小载荷 `audio.data` 提交。裸 PCM 在本次真实接口验证返回格式错误，WAV 封装验证成功。不把整堂课 base64 上传，不把学校签名 URL 交给火山引擎。视频与音频不写临时文件；仅当前分段存在内存，提交后清零 PCM 并释放引用，等待识别结果时不保留音频。没有需要后续清理的完整媒体文件。
 
-标准接口为 `https://openspeech.bytedance.com/api/v3/auc/bigmodel/{submit,query}`；`X-Api-Key` 来自服务器既有密钥配置，默认 `DOUBAO_ASR_RESOURCE_ID=volc.seedasr.auc`。每段在数据库记录 request ID、资源 ID 和预算预留后才发起提交；查询携带同一 ID、请求体 `{}`。中断、超时或进程接管后查询原任务，不自动重新提交。未知提交结果或明确失败会保留记录并停止后续收费步骤；无法查询的原任务需要维护人员核对，不能盲目重新识别。
+标准接口为 `https://openspeech.bytedance.com/api/v3/auc/bigmodel/{submit,query}`；`X-Api-Key` 来自服务器既有密钥配置，默认 `DOUBAO_ASR_RESOURCE_ID=volc.seedasr.auc`。每段在数据库记录 request ID、资源 ID 和预算预留后才发起提交；查询携带同一 ID、请求体 `{}`。中断、超时或进程接管后查询原任务，不自动重新提交。提交响应丢失或暂时不可确认时立即转为查询原 ID；明确的业务失败停止，无法查询的原任务需要维护人员核对，不能盲目重新识别。
 
 `classroom-export.ts` 是两种来源共用的文档导出实现，传入明确的火山字幕数组（包括空数组）时完全跳过学校字幕接口。`replay-exports.ts` 在同一个课节租约内按用户下载 PPT，使用 generation 独立目录避免旧进程覆盖文件；逐秒检查个人取消，单用户打包失败不会破坏共享字幕或触发 ASR 重付。已完成 ASR 但未完成打包的请求，worker 重启后可重新领取，只做文档导出。
 
@@ -27,12 +27,16 @@
 - 中止只取消当前用户的请求。有其他有效请求时继续共享处理；最后一个请求中止后立即在数据库撤销运行状态/租约，后台每秒检查并中止 FFmpeg、网络请求和轮询。已提交或已进入提交边界的当前分段最多一分钟，仍可能由云端处理/计费，后续分段不再提交。已完成文本保留，后来可下载或继续。
 - 刷新或关网页不会取消一个已创建的回放转录任务；用户要停止费用需点击“中止我的转录请求”。解绑或更换 ZJU 账号会取消该账号未完成的回放请求，保留其他请求及共享文本。
 - 共享 worker 与直播共用全局并发锁，默认同时处理两节课。回放使用 30 秒租约，每秒续租和检查取消；generation 与事务检查阻止旧进程写入。服务退出时中止两类 worker，重启会接管未完成请求。已经提交的分段只查询，不再付费重提交。
+- 查询网络中断、超时、HTTP 408/429/5xx、缺失成功状态头或截断响应时，按原 ID 在 1/2/4/8 秒后最多重试四次；单次查询循环仍最多 200 次。鉴权、资源权限及其他明确业务错误直接停止。提交请求始终不自动重发。
+- 音频读取、空解码或暂时的授权连接错误最多尝试三次，间隔 1/2 秒。再次读取前绕过课节和登录会话缓存，重新取得用户自己的授权地址；没有可访问请求者、缺少音轨、无法启动 FFmpeg 等明确错误不自动重试。
+- 短暂异常持续时共享任务保持 `queued`，通过 `retryCount` / `retryAt` 持久记录延后重试，依次等待 30/60/120/240/480 秒；没有进度的同一分段最多自动续跑五次。每个成功分段清零重试计数，worker 重启不清零。到达上限后标记失败；主动重新导出可重新尝试，已提交 ID 和已完成字幕继续复用。等待期间可取消，取消后不恢复，完成或取消的历史请求不会因升级自动重跑。
+- journal 中的 `[ZJU replay]` 记录阶段、课节/请求 ID、进度、重试次数、HTTP/业务状态码、白名单网络错误码和 FFmpeg 错误类别。FFmpeg stderr 只在内存保留最后 4096 字符用于分类，不输出原文；日志禁止包含密钥、签名地址、凭据或字幕全文。
 - 直播与回放共用 `ZjuLiveSubtitleDailyUsage.audioMs`，使用同一事务级锁按北京时间每日原子预留，默认每天总计 120 分钟。失败或不确定提交不自动退回预留，这是止损用的保守估计，并非火山引擎账单。
 - `User.asrQuotaExempt` 是只可通过服务器操作设置的账户级豁免，不取决于浏览器参数或可修改的显示名。豁免用户的请求在场时，该课节后续用量计入 `exemptAudioMs`，不消耗普通用户池，直播的单课节时长配额也豁免。并发、内存和分段大小限制继续有效。豁免者退出/中止后，后续分段恢复普通预算。
 
 ## 部署
 
-1. 应用迁移 `0013_replay_transcripts`、`0014_replay_chunk_context`，生成 Prisma client，构建网页。
+1. 应用迁移 `0013_replay_transcripts`、`0014_replay_chunk_context`、`0015_replay_recovery`，生成 Prisma client，构建网页。
 2. 确认服务用户可以读取既有密钥文件，且该 Key 获得 `volc.seedasr.auc` 资源权限；直播资源权限与录音文件权限不能混为一谈。新增可选 `FFPROBE_PATH`。
 3. 针对用户指定的唯一现有账户执行 `npm run asr:quota -- --name=hzlgames --unlimited`。脚本先解析唯一账户，再按稳定 user ID 更新豁免字段，不改变其角色。建议后续维护使用 `--user-id=ID`；恢复普通配额用 `--limited`。不在 schema 迁移中按显示名批量授予权限。
 4. 更新并重启 `zju-live-subtitles.service`；同一服务现在运行直播和回放 worker。既有字幕清理 timer 仍只清理到期直播记录。回放文本在数据库备份中持久保存，普通工具文件清理不删除它。
@@ -40,10 +44,12 @@
 
 ## 验证
 
+恢复机制回归共 51 项通过（含隔离数据库领取、取消、持久重试及两小时加速模拟），TypeScript、lint 与 webpack 生产构建通过。真实只读复查覆盖三个遗留云端任务：每个先注入一次 HTTP 503，再用原 ID 查询，均获取到已完成文本；三个媒体失败课节先注入一次读取失败，再强制重新授权，均在原进度成功读取 60 秒。注入失败是受控测试，后续查询和媒体访问使用真实上游；没有新的 ASR 提交，不代表已验证整课连续转写。
+
 基础与隔离数据库回归：
 
 ```bash
-ZJU_SUBTITLE_DB_TESTS=1 node --import dotenv/config --import tsx --test --test-concurrency=1 tests/zju-classroom-export.test.ts tests/zju-subtitles-db.test.ts tests/zju-subtitles.test.ts tests/zju-live.test.ts tests/zju-classroom.test.ts tests/zju-replay-asr.test.ts tests/zju-replay-db.test.ts tests/zju-tools.test.ts
+ZJU_SUBTITLE_DB_TESTS=1 node --import dotenv/config --import tsx --test --test-concurrency=1 tests/zju-classroom-export.test.ts tests/zju-subtitles-db.test.ts tests/zju-subtitles.test.ts tests/zju-live.test.ts tests/zju-classroom.test.ts tests/zju-replay-asr.test.ts tests/zju-replay-recovery.test.ts tests/zju-replay-db.test.ts tests/zju-tools.test.ts
 ```
 
 数据库必须以 `hakurei_subtitles_regression_` 开头。不同数据库测试文件都包含领取竞争场景，应串行运行，避免彼此领取对方的测试任务。回放验证包括：多用户去重、最后请求取消、直播/回放共享并发、预算不能超支、免配额计数、旧进程写入拦截、接管不重提交，以及解码/云端处理中断后不发送后续段。新增两小时模拟回放，验证连续进度、1.5 秒重叠、上下文传递、单段内存上限和额外预算计数；该测试加速执行，不代表两小时真实运行。

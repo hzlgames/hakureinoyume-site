@@ -27,18 +27,22 @@ export type AggregateZjuReplayTranscript = {
 }
 
 export type ZjuReplayTranscriptAvgAggregateOutputType = {
+  retryCount: number | null
   generation: number | null
   durationMs: number | null
   processedMs: number | null
 }
 
 export type ZjuReplayTranscriptSumAggregateOutputType = {
+  retryCount: number | null
   generation: number | null
   durationMs: number | null
   processedMs: number | null
 }
 
 export type ZjuReplayTranscriptMinAggregateOutputType = {
+  retryCount: number | null
+  retryAt: Date | null
   id: string | null
   lessonKey: string | null
   courseId: string | null
@@ -58,6 +62,8 @@ export type ZjuReplayTranscriptMinAggregateOutputType = {
 }
 
 export type ZjuReplayTranscriptMaxAggregateOutputType = {
+  retryCount: number | null
+  retryAt: Date | null
   id: string | null
   lessonKey: string | null
   courseId: string | null
@@ -77,6 +83,8 @@ export type ZjuReplayTranscriptMaxAggregateOutputType = {
 }
 
 export type ZjuReplayTranscriptCountAggregateOutputType = {
+  retryCount: number
+  retryAt: number
   id: number
   lessonKey: number
   courseId: number
@@ -98,18 +106,22 @@ export type ZjuReplayTranscriptCountAggregateOutputType = {
 
 
 export type ZjuReplayTranscriptAvgAggregateInputType = {
+  retryCount?: true
   generation?: true
   durationMs?: true
   processedMs?: true
 }
 
 export type ZjuReplayTranscriptSumAggregateInputType = {
+  retryCount?: true
   generation?: true
   durationMs?: true
   processedMs?: true
 }
 
 export type ZjuReplayTranscriptMinAggregateInputType = {
+  retryCount?: true
+  retryAt?: true
   id?: true
   lessonKey?: true
   courseId?: true
@@ -129,6 +141,8 @@ export type ZjuReplayTranscriptMinAggregateInputType = {
 }
 
 export type ZjuReplayTranscriptMaxAggregateInputType = {
+  retryCount?: true
+  retryAt?: true
   id?: true
   lessonKey?: true
   courseId?: true
@@ -148,6 +162,8 @@ export type ZjuReplayTranscriptMaxAggregateInputType = {
 }
 
 export type ZjuReplayTranscriptCountAggregateInputType = {
+  retryCount?: true
+  retryAt?: true
   id?: true
   lessonKey?: true
   courseId?: true
@@ -254,6 +270,8 @@ export type ZjuReplayTranscriptGroupByArgs<ExtArgs extends runtime.Types.Extensi
 }
 
 export type ZjuReplayTranscriptGroupByOutputType = {
+  retryCount: number
+  retryAt: Date | null
   id: string
   lessonKey: string
   courseId: string
@@ -296,6 +314,8 @@ export type ZjuReplayTranscriptWhereInput = {
   AND?: Prisma.ZjuReplayTranscriptWhereInput | Prisma.ZjuReplayTranscriptWhereInput[]
   OR?: Prisma.ZjuReplayTranscriptWhereInput[]
   NOT?: Prisma.ZjuReplayTranscriptWhereInput | Prisma.ZjuReplayTranscriptWhereInput[]
+  retryCount?: Prisma.IntFilter<"ZjuReplayTranscript"> | number
+  retryAt?: Prisma.DateTimeNullableFilter<"ZjuReplayTranscript"> | Date | string | null
   id?: Prisma.StringFilter<"ZjuReplayTranscript"> | string
   lessonKey?: Prisma.StringFilter<"ZjuReplayTranscript"> | string
   courseId?: Prisma.StringFilter<"ZjuReplayTranscript"> | string
@@ -317,6 +337,8 @@ export type ZjuReplayTranscriptWhereInput = {
 }
 
 export type ZjuReplayTranscriptOrderByWithRelationInput = {
+  retryCount?: Prisma.SortOrder
+  retryAt?: Prisma.SortOrderInput | Prisma.SortOrder
   id?: Prisma.SortOrder
   lessonKey?: Prisma.SortOrder
   courseId?: Prisma.SortOrder
@@ -343,6 +365,8 @@ export type ZjuReplayTranscriptWhereUniqueInput = Prisma.AtLeast<{
   AND?: Prisma.ZjuReplayTranscriptWhereInput | Prisma.ZjuReplayTranscriptWhereInput[]
   OR?: Prisma.ZjuReplayTranscriptWhereInput[]
   NOT?: Prisma.ZjuReplayTranscriptWhereInput | Prisma.ZjuReplayTranscriptWhereInput[]
+  retryCount?: Prisma.IntFilter<"ZjuReplayTranscript"> | number
+  retryAt?: Prisma.DateTimeNullableFilter<"ZjuReplayTranscript"> | Date | string | null
   courseId?: Prisma.StringFilter<"ZjuReplayTranscript"> | string
   subId?: Prisma.StringFilter<"ZjuReplayTranscript"> | string
   title?: Prisma.StringFilter<"ZjuReplayTranscript"> | string
@@ -362,6 +386,8 @@ export type ZjuReplayTranscriptWhereUniqueInput = Prisma.AtLeast<{
 }, "id" | "lessonKey">
 
 export type ZjuReplayTranscriptOrderByWithAggregationInput = {
+  retryCount?: Prisma.SortOrder
+  retryAt?: Prisma.SortOrderInput | Prisma.SortOrder
   id?: Prisma.SortOrder
   lessonKey?: Prisma.SortOrder
   courseId?: Prisma.SortOrder
@@ -389,6 +415,8 @@ export type ZjuReplayTranscriptScalarWhereWithAggregatesInput = {
   AND?: Prisma.ZjuReplayTranscriptScalarWhereWithAggregatesInput | Prisma.ZjuReplayTranscriptScalarWhereWithAggregatesInput[]
   OR?: Prisma.ZjuReplayTranscriptScalarWhereWithAggregatesInput[]
   NOT?: Prisma.ZjuReplayTranscriptScalarWhereWithAggregatesInput | Prisma.ZjuReplayTranscriptScalarWhereWithAggregatesInput[]
+  retryCount?: Prisma.IntWithAggregatesFilter<"ZjuReplayTranscript"> | number
+  retryAt?: Prisma.DateTimeNullableWithAggregatesFilter<"ZjuReplayTranscript"> | Date | string | null
   id?: Prisma.StringWithAggregatesFilter<"ZjuReplayTranscript"> | string
   lessonKey?: Prisma.StringWithAggregatesFilter<"ZjuReplayTranscript"> | string
   courseId?: Prisma.StringWithAggregatesFilter<"ZjuReplayTranscript"> | string
@@ -408,6 +436,8 @@ export type ZjuReplayTranscriptScalarWhereWithAggregatesInput = {
 }
 
 export type ZjuReplayTranscriptCreateInput = {
+  retryCount?: number
+  retryAt?: Date | string | null
   id?: string
   lessonKey: string
   courseId: string
@@ -429,6 +459,8 @@ export type ZjuReplayTranscriptCreateInput = {
 }
 
 export type ZjuReplayTranscriptUncheckedCreateInput = {
+  retryCount?: number
+  retryAt?: Date | string | null
   id?: string
   lessonKey: string
   courseId: string
@@ -450,6 +482,8 @@ export type ZjuReplayTranscriptUncheckedCreateInput = {
 }
 
 export type ZjuReplayTranscriptUpdateInput = {
+  retryCount?: Prisma.IntFieldUpdateOperationsInput | number
+  retryAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   id?: Prisma.StringFieldUpdateOperationsInput | string
   lessonKey?: Prisma.StringFieldUpdateOperationsInput | string
   courseId?: Prisma.StringFieldUpdateOperationsInput | string
@@ -471,6 +505,8 @@ export type ZjuReplayTranscriptUpdateInput = {
 }
 
 export type ZjuReplayTranscriptUncheckedUpdateInput = {
+  retryCount?: Prisma.IntFieldUpdateOperationsInput | number
+  retryAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   id?: Prisma.StringFieldUpdateOperationsInput | string
   lessonKey?: Prisma.StringFieldUpdateOperationsInput | string
   courseId?: Prisma.StringFieldUpdateOperationsInput | string
@@ -492,6 +528,8 @@ export type ZjuReplayTranscriptUncheckedUpdateInput = {
 }
 
 export type ZjuReplayTranscriptCreateManyInput = {
+  retryCount?: number
+  retryAt?: Date | string | null
   id?: string
   lessonKey: string
   courseId: string
@@ -511,6 +549,8 @@ export type ZjuReplayTranscriptCreateManyInput = {
 }
 
 export type ZjuReplayTranscriptUpdateManyMutationInput = {
+  retryCount?: Prisma.IntFieldUpdateOperationsInput | number
+  retryAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   id?: Prisma.StringFieldUpdateOperationsInput | string
   lessonKey?: Prisma.StringFieldUpdateOperationsInput | string
   courseId?: Prisma.StringFieldUpdateOperationsInput | string
@@ -530,6 +570,8 @@ export type ZjuReplayTranscriptUpdateManyMutationInput = {
 }
 
 export type ZjuReplayTranscriptUncheckedUpdateManyInput = {
+  retryCount?: Prisma.IntFieldUpdateOperationsInput | number
+  retryAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   id?: Prisma.StringFieldUpdateOperationsInput | string
   lessonKey?: Prisma.StringFieldUpdateOperationsInput | string
   courseId?: Prisma.StringFieldUpdateOperationsInput | string
@@ -554,6 +596,8 @@ export type ZjuReplayTranscriptNullableScalarRelationFilter = {
 }
 
 export type ZjuReplayTranscriptCountOrderByAggregateInput = {
+  retryCount?: Prisma.SortOrder
+  retryAt?: Prisma.SortOrder
   id?: Prisma.SortOrder
   lessonKey?: Prisma.SortOrder
   courseId?: Prisma.SortOrder
@@ -573,12 +617,15 @@ export type ZjuReplayTranscriptCountOrderByAggregateInput = {
 }
 
 export type ZjuReplayTranscriptAvgOrderByAggregateInput = {
+  retryCount?: Prisma.SortOrder
   generation?: Prisma.SortOrder
   durationMs?: Prisma.SortOrder
   processedMs?: Prisma.SortOrder
 }
 
 export type ZjuReplayTranscriptMaxOrderByAggregateInput = {
+  retryCount?: Prisma.SortOrder
+  retryAt?: Prisma.SortOrder
   id?: Prisma.SortOrder
   lessonKey?: Prisma.SortOrder
   courseId?: Prisma.SortOrder
@@ -598,6 +645,8 @@ export type ZjuReplayTranscriptMaxOrderByAggregateInput = {
 }
 
 export type ZjuReplayTranscriptMinOrderByAggregateInput = {
+  retryCount?: Prisma.SortOrder
+  retryAt?: Prisma.SortOrder
   id?: Prisma.SortOrder
   lessonKey?: Prisma.SortOrder
   courseId?: Prisma.SortOrder
@@ -617,6 +666,7 @@ export type ZjuReplayTranscriptMinOrderByAggregateInput = {
 }
 
 export type ZjuReplayTranscriptSumOrderByAggregateInput = {
+  retryCount?: Prisma.SortOrder
   generation?: Prisma.SortOrder
   durationMs?: Prisma.SortOrder
   processedMs?: Prisma.SortOrder
@@ -658,6 +708,8 @@ export type ZjuReplayTranscriptUpdateOneRequiredWithoutChunksNestedInput = {
 }
 
 export type ZjuReplayTranscriptCreateWithoutJobsInput = {
+  retryCount?: number
+  retryAt?: Date | string | null
   id?: string
   lessonKey: string
   courseId: string
@@ -678,6 +730,8 @@ export type ZjuReplayTranscriptCreateWithoutJobsInput = {
 }
 
 export type ZjuReplayTranscriptUncheckedCreateWithoutJobsInput = {
+  retryCount?: number
+  retryAt?: Date | string | null
   id?: string
   lessonKey: string
   courseId: string
@@ -714,6 +768,8 @@ export type ZjuReplayTranscriptUpdateToOneWithWhereWithoutJobsInput = {
 }
 
 export type ZjuReplayTranscriptUpdateWithoutJobsInput = {
+  retryCount?: Prisma.IntFieldUpdateOperationsInput | number
+  retryAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   id?: Prisma.StringFieldUpdateOperationsInput | string
   lessonKey?: Prisma.StringFieldUpdateOperationsInput | string
   courseId?: Prisma.StringFieldUpdateOperationsInput | string
@@ -734,6 +790,8 @@ export type ZjuReplayTranscriptUpdateWithoutJobsInput = {
 }
 
 export type ZjuReplayTranscriptUncheckedUpdateWithoutJobsInput = {
+  retryCount?: Prisma.IntFieldUpdateOperationsInput | number
+  retryAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   id?: Prisma.StringFieldUpdateOperationsInput | string
   lessonKey?: Prisma.StringFieldUpdateOperationsInput | string
   courseId?: Prisma.StringFieldUpdateOperationsInput | string
@@ -754,6 +812,8 @@ export type ZjuReplayTranscriptUncheckedUpdateWithoutJobsInput = {
 }
 
 export type ZjuReplayTranscriptCreateWithoutChunksInput = {
+  retryCount?: number
+  retryAt?: Date | string | null
   id?: string
   lessonKey: string
   courseId: string
@@ -774,6 +834,8 @@ export type ZjuReplayTranscriptCreateWithoutChunksInput = {
 }
 
 export type ZjuReplayTranscriptUncheckedCreateWithoutChunksInput = {
+  retryCount?: number
+  retryAt?: Date | string | null
   id?: string
   lessonKey: string
   courseId: string
@@ -810,6 +872,8 @@ export type ZjuReplayTranscriptUpdateToOneWithWhereWithoutChunksInput = {
 }
 
 export type ZjuReplayTranscriptUpdateWithoutChunksInput = {
+  retryCount?: Prisma.IntFieldUpdateOperationsInput | number
+  retryAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   id?: Prisma.StringFieldUpdateOperationsInput | string
   lessonKey?: Prisma.StringFieldUpdateOperationsInput | string
   courseId?: Prisma.StringFieldUpdateOperationsInput | string
@@ -830,6 +894,8 @@ export type ZjuReplayTranscriptUpdateWithoutChunksInput = {
 }
 
 export type ZjuReplayTranscriptUncheckedUpdateWithoutChunksInput = {
+  retryCount?: Prisma.IntFieldUpdateOperationsInput | number
+  retryAt?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
   id?: Prisma.StringFieldUpdateOperationsInput | string
   lessonKey?: Prisma.StringFieldUpdateOperationsInput | string
   courseId?: Prisma.StringFieldUpdateOperationsInput | string
@@ -890,6 +956,8 @@ export type ZjuReplayTranscriptCountOutputTypeCountChunksArgs<ExtArgs extends ru
 
 
 export type ZjuReplayTranscriptSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetSelect<{
+  retryCount?: boolean
+  retryAt?: boolean
   id?: boolean
   lessonKey?: boolean
   courseId?: boolean
@@ -912,6 +980,8 @@ export type ZjuReplayTranscriptSelect<ExtArgs extends runtime.Types.Extensions.I
 }, ExtArgs["result"]["zjuReplayTranscript"]>
 
 export type ZjuReplayTranscriptSelectCreateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetSelect<{
+  retryCount?: boolean
+  retryAt?: boolean
   id?: boolean
   lessonKey?: boolean
   courseId?: boolean
@@ -931,6 +1001,8 @@ export type ZjuReplayTranscriptSelectCreateManyAndReturn<ExtArgs extends runtime
 }, ExtArgs["result"]["zjuReplayTranscript"]>
 
 export type ZjuReplayTranscriptSelectUpdateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetSelect<{
+  retryCount?: boolean
+  retryAt?: boolean
   id?: boolean
   lessonKey?: boolean
   courseId?: boolean
@@ -950,6 +1022,8 @@ export type ZjuReplayTranscriptSelectUpdateManyAndReturn<ExtArgs extends runtime
 }, ExtArgs["result"]["zjuReplayTranscript"]>
 
 export type ZjuReplayTranscriptSelectScalar = {
+  retryCount?: boolean
+  retryAt?: boolean
   id?: boolean
   lessonKey?: boolean
   courseId?: boolean
@@ -968,7 +1042,7 @@ export type ZjuReplayTranscriptSelectScalar = {
   updatedAt?: boolean
 }
 
-export type ZjuReplayTranscriptOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "lessonKey" | "courseId" | "subId" | "title" | "status" | "leaseOwner" | "leaseUntil" | "generation" | "durationMs" | "processedMs" | "error" | "srt" | "txt" | "createdAt" | "updatedAt", ExtArgs["result"]["zjuReplayTranscript"]>
+export type ZjuReplayTranscriptOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"retryCount" | "retryAt" | "id" | "lessonKey" | "courseId" | "subId" | "title" | "status" | "leaseOwner" | "leaseUntil" | "generation" | "durationMs" | "processedMs" | "error" | "srt" | "txt" | "createdAt" | "updatedAt", ExtArgs["result"]["zjuReplayTranscript"]>
 export type ZjuReplayTranscriptInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   jobs?: boolean | Prisma.ZjuReplayTranscript$jobsArgs<ExtArgs>
   chunks?: boolean | Prisma.ZjuReplayTranscript$chunksArgs<ExtArgs>
@@ -984,6 +1058,8 @@ export type $ZjuReplayTranscriptPayload<ExtArgs extends runtime.Types.Extensions
     chunks: Prisma.$ZjuReplayTranscriptChunkPayload<ExtArgs>[]
   }
   scalars: runtime.Types.Extensions.GetPayloadResult<{
+    retryCount: number
+    retryAt: Date | null
     id: string
     lessonKey: string
     courseId: string
@@ -1083,8 +1159,8 @@ export interface ZjuReplayTranscriptDelegate<ExtArgs extends runtime.Types.Exten
    * // Get first 10 ZjuReplayTranscripts
    * const zjuReplayTranscripts = await prisma.zjuReplayTranscript.findMany({ take: 10 })
    *
-   * // Only select the `id`
-   * const zjuReplayTranscriptWithIdOnly = await prisma.zjuReplayTranscript.findMany({ select: { id: true } })
+   * // Only select the `retryCount`
+   * const zjuReplayTranscriptWithRetryCountOnly = await prisma.zjuReplayTranscript.findMany({ select: { retryCount: true } })
    *
    */
   findMany<T extends ZjuReplayTranscriptFindManyArgs>(args?: Prisma.SelectSubset<T, ZjuReplayTranscriptFindManyArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$ZjuReplayTranscriptPayload<ExtArgs>, T, "findMany", GlobalOmitOptions>>
@@ -1128,9 +1204,9 @@ export interface ZjuReplayTranscriptDelegate<ExtArgs extends runtime.Types.Exten
    *   ]
    * })
    *
-   * // Create many ZjuReplayTranscripts and only return the `id`
-   * const zjuReplayTranscriptWithIdOnly = await prisma.zjuReplayTranscript.createManyAndReturn({
-   *   select: { id: true },
+   * // Create many ZjuReplayTranscripts and only return the `retryCount`
+   * const zjuReplayTranscriptWithRetryCountOnly = await prisma.zjuReplayTranscript.createManyAndReturn({
+   *   select: { retryCount: true },
    *   data: [
    *     // ... provide data here
    *   ]
@@ -1219,9 +1295,9 @@ export interface ZjuReplayTranscriptDelegate<ExtArgs extends runtime.Types.Exten
    *   ]
    * })
    *
-   * // Update zero or more ZjuReplayTranscripts and only return the `id`
-   * const zjuReplayTranscriptWithIdOnly = await prisma.zjuReplayTranscript.updateManyAndReturn({
-   *   select: { id: true },
+   * // Update zero or more ZjuReplayTranscripts and only return the `retryCount`
+   * const zjuReplayTranscriptWithRetryCountOnly = await prisma.zjuReplayTranscript.updateManyAndReturn({
+   *   select: { retryCount: true },
    *   where: {
    *     // ... provide filter here
    *   },
@@ -1425,6 +1501,8 @@ export interface Prisma__ZjuReplayTranscriptClient<T, Null = never, ExtArgs exte
  * Fields of the ZjuReplayTranscript model
  */
 export interface ZjuReplayTranscriptFieldRefs {
+  readonly retryCount: Prisma.FieldRef<"ZjuReplayTranscript", 'Int'>
+  readonly retryAt: Prisma.FieldRef<"ZjuReplayTranscript", 'DateTime'>
   readonly id: Prisma.FieldRef<"ZjuReplayTranscript", 'String'>
   readonly lessonKey: Prisma.FieldRef<"ZjuReplayTranscript", 'String'>
   readonly courseId: Prisma.FieldRef<"ZjuReplayTranscript", 'String'>

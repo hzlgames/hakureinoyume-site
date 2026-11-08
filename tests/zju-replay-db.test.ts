@@ -4,7 +4,8 @@ import { randomUUID } from "node:crypto";
 import prisma from "../src/lib/prisma";
 import { reserveAsrBudget } from "../src/lib/zju/asr-budget";
 import { createReplayTranscriptJob, cancelReplayJob } from "../src/lib/zju/replay-transcripts";
-import { claimReplay, prepareReplayChunk, commitReplayChunk, runClaimedReplay, type ReplayDependencies } from "../src/lib/zju/replay-worker";
+import { claimReplay, prepareReplayChunk, commitReplayChunk, runClaimedReplay, readReplayMedia, type ReplayDependencies } from "../src/lib/zju/replay-worker";
+import { ReplayOperationError, REPLAY_RECOVERY_LIMIT } from "../src/lib/zju/replay-recovery";
 import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -89,6 +90,41 @@ test("shared replay lifecycle, common budget, exemption, crash recovery and time
         assert.ok(Date.now()-cancelledAt<2200);assert.equal((await prisma.zjuToolJob.findUniqueOrThrow({where:{id:first.id}})).status,"cancelled");assert.equal((await prisma.zjuToolJob.findUniqueOrThrow({where:{id:second.id}})).status,"succeeded");
         await prisma.zjuReplayTranscript.update({where:{id:row.id},data:{status:"succeeded",leaseOwner:null,leaseUntil:null}});
       }finally{await fs.rm(root,{recursive:true,force:true});}
+    });
+    await t.test("media retry refreshes authorization and cancellation stops the backoff",async()=>{
+      const job=await join(),row=(await claimReplay(randomUUID()))!,refreshes:boolean[]=[];let reads=0;
+      const resolve:ReplayDependencies["resolve"]=async(_r,_s,refresh)=>{refreshes.push(!!refresh);return `authorized-${refreshes.length}`;};
+      const result=await readReplayMedia(row,new AbortController().signal,resolve,async url=>{reads++;assert.equal(url,`authorized-${reads}`);if(reads<3)throw new ReplayOperationError("音频读取超时。",true,{stage:"media",mediaReason:"timeout"});return "decoded";},1);
+      assert.equal(result,"decoded");assert.deepEqual(refreshes,[false,true,true]);
+      const abort=new AbortController();let attempts=0;
+      const pending=readReplayMedia(row,abort.signal,resolve,async()=>{attempts++;setTimeout(()=>abort.abort(),10);throw new ReplayOperationError("音频读取超时。",true,{stage:"media"});},10000);
+      await assert.rejects(pending,{name:"AbortError"});assert.equal(attempts,1);await cancelReplayJob(users[0],job.id);
+    });
+    await t.test("lost submit acknowledgement queries the accepted ID without resubmitting or charging twice",async()=>{
+      const job=await join(1),row=(await claimReplay(randomUUID()))!;let submissions=0,queries=0,requestId="";
+      const deps:ReplayDependencies={export:finishExports,duration:async()=>1000,pcm:async()=>Buffer.alloc(32000),resolve:async()=>"unused",
+        submit:async options=>{submissions++;requestId=options.requestId;throw new ReplayOperationError("火山引擎连接暂时中断。",true,{stage:"submit"});},
+        poll:async options=>{queries++;assert.equal(options.requestId,requestId);return{text:"恢复",cues:[{startMs:0,endMs:1000,text:"恢复"}]};}};
+      await runClaimedReplay(row,"fixture",new AbortController().signal,deps);
+      assert.equal(submissions,1);assert.equal(queries,1);assert.equal((await prisma.zjuToolJob.findUniqueOrThrow({where:{id:job.id}})).status,"succeeded");assert.equal(await prisma.zjuReplayTranscriptChunk.count({where:{transcriptId:row.id}}),1);
+    });
+    await t.test("transient query failure persists delayed recovery, survives takeover and reuses the reserved request",async()=>{
+      const job=await join(1),row=(await claimReplay(randomUUID()))!;let submissions=0,requestId="";
+      const deps:ReplayDependencies={export:finishExports,duration:async()=>1000,pcm:async()=>Buffer.alloc(32000),resolve:async()=>"unused",submit:async options=>{submissions++;requestId=options.requestId;},poll:async()=>{throw new ReplayOperationError("火山引擎请求未获确认。",true,{stage:"query",httpStatus:503});}};
+      await runClaimedReplay(row,"fixture",new AbortController().signal,deps);
+      const waiting=await prisma.zjuReplayTranscript.findUniqueOrThrow({where:{id:row.id}});assert.equal(waiting.status,"queued");assert.equal(waiting.retryCount,1);assert.ok(waiting.retryAt!.getTime()>Date.now());assert.equal(await claimReplay(randomUUID()),null);
+      const waitingJob=await prisma.zjuToolJob.findUniqueOrThrow({where:{id:job.id}});assert.equal(waitingJob.status,"queued");assert.equal(waitingJob.finishedAt,null);assert.ok(waitingJob.logs.includes("自动重试"));
+      await prisma.zjuReplayTranscript.update({where:{id:row.id},data:{retryAt:new Date(Date.now()-1)}});const resumed=(await claimReplay(randomUUID()))!;assert.equal(resumed.generation,row.generation+1);assert.equal(resumed.retryCount,1);
+      await runClaimedReplay(resumed,"fixture",new AbortController().signal,{...deps,pcm:async()=>{throw Error("must not decode a submitted chunk")},poll:async options=>{assert.equal(options.requestId,requestId);return{text:"恢复",cues:[{startMs:0,endMs:1000,text:"恢复"}]};}});
+      const done=await prisma.zjuReplayTranscript.findUniqueOrThrow({where:{id:row.id}});assert.equal(done.status,"succeeded");assert.equal(done.retryCount,0);assert.equal(done.retryAt,null);assert.equal(submissions,1);assert.equal(await prisma.zjuReplayTranscriptChunk.count({where:{transcriptId:row.id}}),1);
+    });
+    await t.test("recovery limit stops persistent failures and cancellation revokes a queued retry",async()=>{
+      const job=await join(),claimed=(await claimReplay(randomUUID()))!;
+      const row=await prisma.zjuReplayTranscript.update({where:{id:claimed.id},data:{durationMs:1000,retryCount:REPLAY_RECOVERY_LIMIT}});await prepareReplayChunk(row,1000);
+      const bad=async()=>{throw Error("must only query existing task")};
+      await runClaimedReplay(row,"fixture",new AbortController().signal,{export:finishExports,duration:bad,pcm:bad,resolve:bad,submit:bad,poll:async()=>{throw new ReplayOperationError("火山引擎请求未获确认。",true,{stage:"query"});}});
+      assert.equal((await prisma.zjuReplayTranscript.findUniqueOrThrow({where:{id:row.id}})).status,"failed");assert.equal((await prisma.zjuToolJob.findUniqueOrThrow({where:{id:job.id}})).status,"failed");assert.equal(await claimReplay(randomUUID()),null);
+      const next=await join();await prisma.zjuReplayTranscript.update({where:{id:next.replayTranscriptId!},data:{retryAt:new Date(Date.now()+60000),retryCount:1}});await cancelReplayJob(users[0],next.id);await prisma.zjuReplayTranscript.update({where:{id:next.replayTranscriptId!},data:{retryAt:new Date(0)}});assert.equal(await claimReplay(randomUUID()),null);
     });
     await t.test("two-hour simulated replay preserves overlap, context, bounded buffers and continuous progress",async()=>{
       const job=await join(1),row=(await claimReplay(randomUUID()))!;

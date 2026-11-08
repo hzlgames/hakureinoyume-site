@@ -311,6 +311,8 @@ model ZjuLiveSubtitleGrant {
 
 // Permanent text cache; media and signed URLs are never persisted here.
 model ZjuReplayTranscript {
+  retryCount Int @default(0)
+  retryAt DateTime?
   id String @id @default(cuid())
   lessonKey String @unique
   courseId String

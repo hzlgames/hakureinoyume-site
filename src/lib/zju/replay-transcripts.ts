@@ -5,8 +5,8 @@ import { lessonKey } from "./subtitle-core";
 import { toJsonValue } from "./shared";
 import type { ZjuReplayTranscript } from "../../generated/prisma/client";
 export const REPLAY_FILES = { srt: "课堂字幕.srt", txt: "课堂转写.txt" } as const;
-export async function authorizeReplay(userId: string, courseId: string, subId: string) {
-  const lesson = await authorizeSubtitleLesson(userId, { courseId, subId });
+export async function authorizeReplay(userId: string, courseId: string, subId: string, refresh = false) {
+  const lesson = await authorizeSubtitleLesson(userId, { courseId, subId }, refresh);
   if (lesson.status !== "6" || !lesson.playbackUrl) throw new Error("该课节尚无可访问的课堂回放。");
   return lesson;
 }
@@ -20,7 +20,7 @@ export async function createReplayTranscriptJob(input: { userId: string; courseI
     let row = await tx.zjuReplayTranscript.upsert({ where: { lessonKey: `replay:${lessonKey(input)}` }, create: { lessonKey: `replay:${lessonKey(input)}`, courseId: input.courseId, subId: input.subId, title: lesson.title }, update: {} });
     const existing = await tx.zjuToolJob.findFirst({ where: { replayTranscriptId: row.id, userId: input.userId, status: { in: ["queued","running"] } }, orderBy: { createdAt: "desc" } });
     if (existing) return existing;
-    if (row.status !== "succeeded" && !(row.status === "running" && row.leaseUntil && row.leaseUntil > new Date())) row = await tx.zjuReplayTranscript.update({ where: { id: row.id }, data: { status: "queued", error: null } });
+    if (row.status !== "succeeded" && !(row.status === "running" && row.leaseUntil && row.leaseUntil > new Date())) row = await tx.zjuReplayTranscript.update({ where: { id: row.id }, data: { status: "queued", error: null, retryAt: null, retryCount: 0 } });
     return tx.zjuToolJob.create({ data: { userId: input.userId, replayTranscriptId: row.id, tool: "classroom.zju/transcript", status: "queued", input: toJsonValue({ courseId: input.courseId, subId: input.subId, provider: "volcengine", title: row.title }), output: replayOutput(row), logs: row.status === "succeeded" ? "已复用服务器字幕，正在排队导出 PPT + Markdown / ZIP，无需再次识别。" : "已加入共享转录；使用火山字幕替换智云字幕，完成后按原流程导出 PPT + Markdown / ZIP。" } });
   });
 }
@@ -38,8 +38,8 @@ export async function cancelReplayJob(userId: string, jobId: string) {
 }
 export async function synchronizeReplayJobs(row: ZjuReplayTranscript) {
   const failed = ["failed","limited"].includes(row.status), succeeded = row.status === "succeeded";
-  await prisma.zjuToolJob.updateMany({ where: { replayTranscriptId: row.id, status: { in: ["queued","running"] } }, data: {
-    status: succeeded ? "queued" : failed ? "failed" : "running", output: replayOutput(row), error: row.error,
+  await prisma.zjuToolJob.updateMany({ where: { replayTranscriptId: row.id, status: { in: ["queued","running"] }, replayTranscript: { generation: row.generation, status: row.status, leaseOwner: row.leaseOwner } }, data: {
+    status: succeeded || row.status === "queued" ? "queued" : failed ? "failed" : "running", output: replayOutput(row), error: row.error,
     logs: `火山引擎共享回放转录：${row.title}\n已保存 ${Math.floor(row.processedMs/60000)} 分 ${Math.floor(row.processedMs/1000)%60} 秒 / ${Math.ceil(row.durationMs/60000)} 分钟。\n字幕长期保存；中止后最多保留当前已提交的一分钟云端计费。${row.error ? "\n"+row.error : ""}`,
     ...(failed ? { finishedAt: new Date(), exitCode: 1 } : { startedAt: new Date() })
   } });
