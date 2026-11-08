@@ -79,3 +79,9 @@ ZJU_SUBTITLE_DB_TESTS=1 node --import dotenv/config --import tsx --test --test-c
 下载接口实测：两名用户各自下载的 ZIP 为 6,435,825 字节，返回 200；交叉访问对方任务返回 404。将任务时间设为 30 天前后，ZIP 链接不再列出且直接访问为 410，SRT 仍为 200；随后恢复原任务时间。新版浏览器两种来源共用“导出转录”，桌面/手机与明暗主题通过。
 
 修正实现 `3e97a84` 已于 2026-11-01 快进集成生产主分支并部署，无新增迁移。生产主站与字幕 worker 正常；线上浏览器验证字幕来源选择及共用导出按钮、长期字幕下载与刷新恢复（明确 UI fixture），两名现有用户真实任务接口返回 200，临时会话随后删除。LUMIÈRE 页面哈希、原服务 PID 2403255、Caddy 和 public 清单均未变化。原构建与数据库备份在 `/home/ubuntu/.cache/hakurei-releases/replay-subtitle-source-backup/`。
+
+## 转写中断恢复修复上线
+
+实现 `507cac6` 已快进集成生产主分支，应用增量迁移 `0015_replay_recovery` 并切换通过验证的构建，重启主站和字幕 worker。两个服务均 active、自动重启计数为 0；本机/公网首页 200，匿名任务接口 401，LUMIÈRE 页面 200。部署时没有排队或运行中的回放请求；历史失败及取消请求未重新排队，也未新增 ASR 提交。旧失败任务需由用户重新导出后复用已有进度。Caddy、服务配置、public 素材及其他服务未修改。
+
+数据库 dump、旧构建和原版本号保存在 `/home/ubuntu/.cache/hakurei-releases/asr-recovery-hz5vtr/`。回滚可恢复旧代码和构建，新增两个有默认值/可空的字段可以保留；不要恢复整库而覆盖部署后新产生的用户数据。
