@@ -93,7 +93,11 @@ export function createLiveApi(client: Client, now = Date.now) {
       const streams = rows.flatMap(s => {
         const url = safePlaybackUrl(s.stream_m3u8);
         const name = readString(s.stream_name) || `画面 ${idString(s.type)}`;
-        return url ? [{ name, url, audioSource: /^(教室|教师)(画面)?$/.test(name) ? "classroom" as const : "none" as const }] : [];
+        // The meta endpoint labels teacher streams as type=3 and PPT as type=2.
+        // ilive names include the lecturer, e.g. "谭荣教师"; names alone miss them.
+        const streamType = idString(s.type);
+        const classroom = streamType === "3" || streamType !== "2" && /^(教室|教师)(画面)?$/.test(name);
+        return url ? [{ name, url, audioSource: classroom ? "classroom" as const : "none" as const }] : [];
       });
       return streams.length || type === "ilive" || !courseId ? streams : portal();
     }

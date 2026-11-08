@@ -42,6 +42,22 @@ test("stream route selection, headers, fallback and uncached signatures", async 
   calls.length = 0; assert.deepEqual(await api.streams("1", "2", "ilive"), []); assert.equal(calls.length, 1);
   calls.length = 0; await api.streams("1"); assert.equal(calls.length, 1);
 });
+test("meta stream types recognize named ilive teachers while keeping PPT and unknown screens out of ASR", async () => {
+  const rows = [
+    { type: 3, stream_name: "谭荣教师" },
+    { type: "3", stream_name: "张智君教师" },
+    { type: 2, stream_name: "ppt流" },
+    { type: "2", stream_name: "教师画面" },
+    { type: 1, stream_name: "学生画面" },
+    { type: 99, stream_name: "未知画面" },
+    { stream_name: "教室画面" },
+    { stream_name: "未知教师" }
+  ];
+  const api = createLiveApi({ fetch: async () => response({ success: true, result: { data: rows.map((row,i)=>({...row,stream_m3u8:`https://livepgc.cmc.zju.edu.cn/${i}.m3u8`})) } }) });
+  const streams=await api.streams("1992326","88221","ilive");
+  assert.deepEqual(streams.map(s=>s.audioSource),["classroom","classroom","none","none","none","none","classroom","none"]);
+  assert.deepEqual(streams.slice(0,2).map(s=>s.name),["谭荣教师","张智君教师"]);
+});
 test("scan warms login, bounds concurrency, reports partial failures and cancels", async () => {
   let warmed = false, running = 0, max = 0;
   const api = createLiveApi({ fetch: async url => {
