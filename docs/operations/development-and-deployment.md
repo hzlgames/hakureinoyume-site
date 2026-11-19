@@ -88,6 +88,8 @@ ZJU 工具直接在 Next.js Node runtime 内调用 `login-zju` 的 `COURSES`/`CL
 
 ## ZJU 定时维护
 
+火山回放转录的 PPT / Markdown / ZIP 从打包完成时间起保留 47 小时；其他工具按创建时间计算。清理保护进行中的导出并保留长期字幕下载描述。回放的未知提交恢复、分段状态和并发轮转见 [回放运维](zju-replay-transcripts.md)。
+
 - 迁移 `0006_zju_tool_state` 保存用户级增量缓存、成绩和监控设置。
 - `zju-artifact-cleanup.timer` 每分钟执行 `scripts/zju-maintenance.ts --cleanup-only`，独立于网页访问和成绩请求。任务文件从创建起 47 小时到期，在两天上限前留出余量。原文件与 ZIP 一起删除，成绩基线和资料缓存元数据不属于下载文件，不按两天清理。
 - `zju-grade-monitor.timer` 每分钟检查启用监控的用户；使用北京时间，默认 08:00–24:00、间隔 3600 秒，最短可设 60 秒。不在部署时自动启用任何用户监控或发送测试通知。

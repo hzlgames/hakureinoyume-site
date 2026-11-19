@@ -386,6 +386,7 @@ export type ZjuReplayTranscriptScalarFieldEnum = (typeof ZjuReplayTranscriptScal
 
 
 export const ZjuReplayTranscriptChunkScalarFieldEnum = {
+  submissionHistory: 'submissionHistory',
   audioStartMs: 'audioStartMs',
   id: 'id',
   transcriptId: 'transcriptId',

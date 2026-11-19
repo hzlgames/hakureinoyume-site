@@ -63,6 +63,7 @@ export type ZjuReplayTranscriptChunkMaxAggregateOutputType = {
 }
 
 export type ZjuReplayTranscriptChunkCountAggregateOutputType = {
+  submissionHistory: number
   audioStartMs: number
   id: number
   transcriptId: number
@@ -114,6 +115,7 @@ export type ZjuReplayTranscriptChunkMaxAggregateInputType = {
 }
 
 export type ZjuReplayTranscriptChunkCountAggregateInputType = {
+  submissionHistory?: true
   audioStartMs?: true
   id?: true
   transcriptId?: true
@@ -214,6 +216,7 @@ export type ZjuReplayTranscriptChunkGroupByArgs<ExtArgs extends runtime.Types.Ex
 }
 
 export type ZjuReplayTranscriptChunkGroupByOutputType = {
+  submissionHistory: runtime.JsonValue
   audioStartMs: number
   id: string
   transcriptId: string
@@ -250,6 +253,7 @@ export type ZjuReplayTranscriptChunkWhereInput = {
   AND?: Prisma.ZjuReplayTranscriptChunkWhereInput | Prisma.ZjuReplayTranscriptChunkWhereInput[]
   OR?: Prisma.ZjuReplayTranscriptChunkWhereInput[]
   NOT?: Prisma.ZjuReplayTranscriptChunkWhereInput | Prisma.ZjuReplayTranscriptChunkWhereInput[]
+  submissionHistory?: Prisma.JsonFilter<"ZjuReplayTranscriptChunk">
   audioStartMs?: Prisma.IntFilter<"ZjuReplayTranscriptChunk"> | number
   id?: Prisma.StringFilter<"ZjuReplayTranscriptChunk"> | string
   transcriptId?: Prisma.StringFilter<"ZjuReplayTranscriptChunk"> | string
@@ -264,6 +268,7 @@ export type ZjuReplayTranscriptChunkWhereInput = {
 }
 
 export type ZjuReplayTranscriptChunkOrderByWithRelationInput = {
+  submissionHistory?: Prisma.SortOrder
   audioStartMs?: Prisma.SortOrder
   id?: Prisma.SortOrder
   transcriptId?: Prisma.SortOrder
@@ -284,6 +289,7 @@ export type ZjuReplayTranscriptChunkWhereUniqueInput = Prisma.AtLeast<{
   AND?: Prisma.ZjuReplayTranscriptChunkWhereInput | Prisma.ZjuReplayTranscriptChunkWhereInput[]
   OR?: Prisma.ZjuReplayTranscriptChunkWhereInput[]
   NOT?: Prisma.ZjuReplayTranscriptChunkWhereInput | Prisma.ZjuReplayTranscriptChunkWhereInput[]
+  submissionHistory?: Prisma.JsonFilter<"ZjuReplayTranscriptChunk">
   audioStartMs?: Prisma.IntFilter<"ZjuReplayTranscriptChunk"> | number
   transcriptId?: Prisma.StringFilter<"ZjuReplayTranscriptChunk"> | string
   startMs?: Prisma.IntFilter<"ZjuReplayTranscriptChunk"> | number
@@ -296,6 +302,7 @@ export type ZjuReplayTranscriptChunkWhereUniqueInput = Prisma.AtLeast<{
 }, "id" | "requestId" | "transcriptId_startMs">
 
 export type ZjuReplayTranscriptChunkOrderByWithAggregationInput = {
+  submissionHistory?: Prisma.SortOrder
   audioStartMs?: Prisma.SortOrder
   id?: Prisma.SortOrder
   transcriptId?: Prisma.SortOrder
@@ -317,6 +324,7 @@ export type ZjuReplayTranscriptChunkScalarWhereWithAggregatesInput = {
   AND?: Prisma.ZjuReplayTranscriptChunkScalarWhereWithAggregatesInput | Prisma.ZjuReplayTranscriptChunkScalarWhereWithAggregatesInput[]
   OR?: Prisma.ZjuReplayTranscriptChunkScalarWhereWithAggregatesInput[]
   NOT?: Prisma.ZjuReplayTranscriptChunkScalarWhereWithAggregatesInput | Prisma.ZjuReplayTranscriptChunkScalarWhereWithAggregatesInput[]
+  submissionHistory?: Prisma.JsonWithAggregatesFilter<"ZjuReplayTranscriptChunk">
   audioStartMs?: Prisma.IntWithAggregatesFilter<"ZjuReplayTranscriptChunk"> | number
   id?: Prisma.StringWithAggregatesFilter<"ZjuReplayTranscriptChunk"> | string
   transcriptId?: Prisma.StringWithAggregatesFilter<"ZjuReplayTranscriptChunk"> | string
@@ -330,6 +338,7 @@ export type ZjuReplayTranscriptChunkScalarWhereWithAggregatesInput = {
 }
 
 export type ZjuReplayTranscriptChunkCreateInput = {
+  submissionHistory?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   audioStartMs?: number
   id?: string
   startMs: number
@@ -343,6 +352,7 @@ export type ZjuReplayTranscriptChunkCreateInput = {
 }
 
 export type ZjuReplayTranscriptChunkUncheckedCreateInput = {
+  submissionHistory?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   audioStartMs?: number
   id?: string
   transcriptId: string
@@ -356,6 +366,7 @@ export type ZjuReplayTranscriptChunkUncheckedCreateInput = {
 }
 
 export type ZjuReplayTranscriptChunkUpdateInput = {
+  submissionHistory?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   audioStartMs?: Prisma.IntFieldUpdateOperationsInput | number
   id?: Prisma.StringFieldUpdateOperationsInput | string
   startMs?: Prisma.IntFieldUpdateOperationsInput | number
@@ -369,6 +380,7 @@ export type ZjuReplayTranscriptChunkUpdateInput = {
 }
 
 export type ZjuReplayTranscriptChunkUncheckedUpdateInput = {
+  submissionHistory?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   audioStartMs?: Prisma.IntFieldUpdateOperationsInput | number
   id?: Prisma.StringFieldUpdateOperationsInput | string
   transcriptId?: Prisma.StringFieldUpdateOperationsInput | string
@@ -382,6 +394,7 @@ export type ZjuReplayTranscriptChunkUncheckedUpdateInput = {
 }
 
 export type ZjuReplayTranscriptChunkCreateManyInput = {
+  submissionHistory?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   audioStartMs?: number
   id?: string
   transcriptId: string
@@ -395,6 +408,7 @@ export type ZjuReplayTranscriptChunkCreateManyInput = {
 }
 
 export type ZjuReplayTranscriptChunkUpdateManyMutationInput = {
+  submissionHistory?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   audioStartMs?: Prisma.IntFieldUpdateOperationsInput | number
   id?: Prisma.StringFieldUpdateOperationsInput | string
   startMs?: Prisma.IntFieldUpdateOperationsInput | number
@@ -407,6 +421,7 @@ export type ZjuReplayTranscriptChunkUpdateManyMutationInput = {
 }
 
 export type ZjuReplayTranscriptChunkUncheckedUpdateManyInput = {
+  submissionHistory?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   audioStartMs?: Prisma.IntFieldUpdateOperationsInput | number
   id?: Prisma.StringFieldUpdateOperationsInput | string
   transcriptId?: Prisma.StringFieldUpdateOperationsInput | string
@@ -435,6 +450,7 @@ export type ZjuReplayTranscriptChunkTranscriptIdStartMsCompoundUniqueInput = {
 }
 
 export type ZjuReplayTranscriptChunkCountOrderByAggregateInput = {
+  submissionHistory?: Prisma.SortOrder
   audioStartMs?: Prisma.SortOrder
   id?: Prisma.SortOrder
   transcriptId?: Prisma.SortOrder
@@ -526,6 +542,7 @@ export type ZjuReplayTranscriptChunkUncheckedUpdateManyWithoutTranscriptNestedIn
 }
 
 export type ZjuReplayTranscriptChunkCreateWithoutTranscriptInput = {
+  submissionHistory?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   audioStartMs?: number
   id?: string
   startMs: number
@@ -538,6 +555,7 @@ export type ZjuReplayTranscriptChunkCreateWithoutTranscriptInput = {
 }
 
 export type ZjuReplayTranscriptChunkUncheckedCreateWithoutTranscriptInput = {
+  submissionHistory?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   audioStartMs?: number
   id?: string
   startMs: number
@@ -579,6 +597,7 @@ export type ZjuReplayTranscriptChunkScalarWhereInput = {
   AND?: Prisma.ZjuReplayTranscriptChunkScalarWhereInput | Prisma.ZjuReplayTranscriptChunkScalarWhereInput[]
   OR?: Prisma.ZjuReplayTranscriptChunkScalarWhereInput[]
   NOT?: Prisma.ZjuReplayTranscriptChunkScalarWhereInput | Prisma.ZjuReplayTranscriptChunkScalarWhereInput[]
+  submissionHistory?: Prisma.JsonFilter<"ZjuReplayTranscriptChunk">
   audioStartMs?: Prisma.IntFilter<"ZjuReplayTranscriptChunk"> | number
   id?: Prisma.StringFilter<"ZjuReplayTranscriptChunk"> | string
   transcriptId?: Prisma.StringFilter<"ZjuReplayTranscriptChunk"> | string
@@ -592,6 +611,7 @@ export type ZjuReplayTranscriptChunkScalarWhereInput = {
 }
 
 export type ZjuReplayTranscriptChunkCreateManyTranscriptInput = {
+  submissionHistory?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   audioStartMs?: number
   id?: string
   startMs: number
@@ -604,6 +624,7 @@ export type ZjuReplayTranscriptChunkCreateManyTranscriptInput = {
 }
 
 export type ZjuReplayTranscriptChunkUpdateWithoutTranscriptInput = {
+  submissionHistory?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   audioStartMs?: Prisma.IntFieldUpdateOperationsInput | number
   id?: Prisma.StringFieldUpdateOperationsInput | string
   startMs?: Prisma.IntFieldUpdateOperationsInput | number
@@ -616,6 +637,7 @@ export type ZjuReplayTranscriptChunkUpdateWithoutTranscriptInput = {
 }
 
 export type ZjuReplayTranscriptChunkUncheckedUpdateWithoutTranscriptInput = {
+  submissionHistory?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   audioStartMs?: Prisma.IntFieldUpdateOperationsInput | number
   id?: Prisma.StringFieldUpdateOperationsInput | string
   startMs?: Prisma.IntFieldUpdateOperationsInput | number
@@ -628,6 +650,7 @@ export type ZjuReplayTranscriptChunkUncheckedUpdateWithoutTranscriptInput = {
 }
 
 export type ZjuReplayTranscriptChunkUncheckedUpdateManyWithoutTranscriptInput = {
+  submissionHistory?: Prisma.JsonNullValueInput | runtime.InputJsonValue
   audioStartMs?: Prisma.IntFieldUpdateOperationsInput | number
   id?: Prisma.StringFieldUpdateOperationsInput | string
   startMs?: Prisma.IntFieldUpdateOperationsInput | number
@@ -642,6 +665,7 @@ export type ZjuReplayTranscriptChunkUncheckedUpdateManyWithoutTranscriptInput = 
 
 
 export type ZjuReplayTranscriptChunkSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetSelect<{
+  submissionHistory?: boolean
   audioStartMs?: boolean
   id?: boolean
   transcriptId?: boolean
@@ -656,6 +680,7 @@ export type ZjuReplayTranscriptChunkSelect<ExtArgs extends runtime.Types.Extensi
 }, ExtArgs["result"]["zjuReplayTranscriptChunk"]>
 
 export type ZjuReplayTranscriptChunkSelectCreateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetSelect<{
+  submissionHistory?: boolean
   audioStartMs?: boolean
   id?: boolean
   transcriptId?: boolean
@@ -670,6 +695,7 @@ export type ZjuReplayTranscriptChunkSelectCreateManyAndReturn<ExtArgs extends ru
 }, ExtArgs["result"]["zjuReplayTranscriptChunk"]>
 
 export type ZjuReplayTranscriptChunkSelectUpdateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetSelect<{
+  submissionHistory?: boolean
   audioStartMs?: boolean
   id?: boolean
   transcriptId?: boolean
@@ -684,6 +710,7 @@ export type ZjuReplayTranscriptChunkSelectUpdateManyAndReturn<ExtArgs extends ru
 }, ExtArgs["result"]["zjuReplayTranscriptChunk"]>
 
 export type ZjuReplayTranscriptChunkSelectScalar = {
+  submissionHistory?: boolean
   audioStartMs?: boolean
   id?: boolean
   transcriptId?: boolean
@@ -696,7 +723,7 @@ export type ZjuReplayTranscriptChunkSelectScalar = {
   submittedAt?: boolean
 }
 
-export type ZjuReplayTranscriptChunkOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"audioStartMs" | "id" | "transcriptId" | "startMs" | "durationMs" | "requestId" | "resourceId" | "status" | "cues" | "submittedAt", ExtArgs["result"]["zjuReplayTranscriptChunk"]>
+export type ZjuReplayTranscriptChunkOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"submissionHistory" | "audioStartMs" | "id" | "transcriptId" | "startMs" | "durationMs" | "requestId" | "resourceId" | "status" | "cues" | "submittedAt", ExtArgs["result"]["zjuReplayTranscriptChunk"]>
 export type ZjuReplayTranscriptChunkInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   transcript?: boolean | Prisma.ZjuReplayTranscriptDefaultArgs<ExtArgs>
 }
@@ -713,6 +740,7 @@ export type $ZjuReplayTranscriptChunkPayload<ExtArgs extends runtime.Types.Exten
     transcript: Prisma.$ZjuReplayTranscriptPayload<ExtArgs>
   }
   scalars: runtime.Types.Extensions.GetPayloadResult<{
+    submissionHistory: runtime.JsonValue
     audioStartMs: number
     id: string
     transcriptId: string
@@ -806,8 +834,8 @@ export interface ZjuReplayTranscriptChunkDelegate<ExtArgs extends runtime.Types.
    * // Get first 10 ZjuReplayTranscriptChunks
    * const zjuReplayTranscriptChunks = await prisma.zjuReplayTranscriptChunk.findMany({ take: 10 })
    *
-   * // Only select the `audioStartMs`
-   * const zjuReplayTranscriptChunkWithAudioStartMsOnly = await prisma.zjuReplayTranscriptChunk.findMany({ select: { audioStartMs: true } })
+   * // Only select the `submissionHistory`
+   * const zjuReplayTranscriptChunkWithSubmissionHistoryOnly = await prisma.zjuReplayTranscriptChunk.findMany({ select: { submissionHistory: true } })
    *
    */
   findMany<T extends ZjuReplayTranscriptChunkFindManyArgs>(args?: Prisma.SelectSubset<T, ZjuReplayTranscriptChunkFindManyArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$ZjuReplayTranscriptChunkPayload<ExtArgs>, T, "findMany", GlobalOmitOptions>>
@@ -851,9 +879,9 @@ export interface ZjuReplayTranscriptChunkDelegate<ExtArgs extends runtime.Types.
    *   ]
    * })
    *
-   * // Create many ZjuReplayTranscriptChunks and only return the `audioStartMs`
-   * const zjuReplayTranscriptChunkWithAudioStartMsOnly = await prisma.zjuReplayTranscriptChunk.createManyAndReturn({
-   *   select: { audioStartMs: true },
+   * // Create many ZjuReplayTranscriptChunks and only return the `submissionHistory`
+   * const zjuReplayTranscriptChunkWithSubmissionHistoryOnly = await prisma.zjuReplayTranscriptChunk.createManyAndReturn({
+   *   select: { submissionHistory: true },
    *   data: [
    *     // ... provide data here
    *   ]
@@ -942,9 +970,9 @@ export interface ZjuReplayTranscriptChunkDelegate<ExtArgs extends runtime.Types.
    *   ]
    * })
    *
-   * // Update zero or more ZjuReplayTranscriptChunks and only return the `audioStartMs`
-   * const zjuReplayTranscriptChunkWithAudioStartMsOnly = await prisma.zjuReplayTranscriptChunk.updateManyAndReturn({
-   *   select: { audioStartMs: true },
+   * // Update zero or more ZjuReplayTranscriptChunks and only return the `submissionHistory`
+   * const zjuReplayTranscriptChunkWithSubmissionHistoryOnly = await prisma.zjuReplayTranscriptChunk.updateManyAndReturn({
+   *   select: { submissionHistory: true },
    *   where: {
    *     // ... provide filter here
    *   },
@@ -1147,6 +1175,7 @@ export interface Prisma__ZjuReplayTranscriptChunkClient<T, Null = never, ExtArgs
  * Fields of the ZjuReplayTranscriptChunk model
  */
 export interface ZjuReplayTranscriptChunkFieldRefs {
+  readonly submissionHistory: Prisma.FieldRef<"ZjuReplayTranscriptChunk", 'Json'>
   readonly audioStartMs: Prisma.FieldRef<"ZjuReplayTranscriptChunk", 'Int'>
   readonly id: Prisma.FieldRef<"ZjuReplayTranscriptChunk", 'String'>
   readonly transcriptId: Prisma.FieldRef<"ZjuReplayTranscriptChunk", 'String'>

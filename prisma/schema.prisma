@@ -335,6 +335,7 @@ model ZjuReplayTranscript {
 }
 
 model ZjuReplayTranscriptChunk {
+  submissionHistory Json @default("[]")
   audioStartMs Int @default(0)
   id String @id @default(cuid())
   transcriptId String

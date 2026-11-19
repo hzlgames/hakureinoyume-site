@@ -10,7 +10,8 @@
     "start": "next start",
     "subtitles:worker": "node --import tsx scripts/zju-subtitle-worker.ts",
     "subtitles:cleanup": "node --import tsx scripts/zju-subtitle-worker.ts --cleanup-only",
-    "asr:quota": "node --import tsx scripts/asr-quota.ts"
+    "asr:quota": "node --import tsx scripts/asr-quota.ts",
+    "asr:recover": "node --import tsx scripts/asr-recover.ts"
   },
   "dependencies": {
     "@better-auth/prisma-adapter": "^1.6.15",

@@ -60,3 +60,10 @@ test("overlapping captions keep absolute timestamps and remove repeated boundary
   const repeated=mergeReplayCues([{startMs:0,audioStartMs:0,cues:[{startMs:0,endMs:3000,text:"证据规则"}]},{startMs:3000,audioStartMs:1500,cues:[{startMs:0,endMs:1000,text:"证据规则。"}]}]);
   assert.equal(repeated.length,1);
 });
+
+test("boundary deduplication preserves short repeated speech and long phrases with insufficient audio overlap",()=>{
+  const short=mergeReplayCues([{startMs:0,audioStartMs:0,cues:[{startMs:59000,endMs:60000,text:"可以。"}]},{startMs:60000,audioStartMs:58500,cues:[{startMs:1400,endMs:2600,text:"可以，我们继续。"}]}]);
+  assert.equal(short[1].text,"可以，我们继续。");
+  const long=mergeReplayCues([{startMs:0,audioStartMs:0,cues:[{startMs:58000,endMs:60000,text:"举证责任。"}]},{startMs:60000,audioStartMs:58500,cues:[{startMs:1400,endMs:5000,text:"举证责任，我们继续讲。"}]}]);
+  assert.equal(long[1].text,"举证责任，我们继续讲。");
+});

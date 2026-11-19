@@ -1,11 +1,18 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { pollRecording, submitRecording } from "../src/lib/zju/asr/recording";
+import { pollRecording, submitRecording, recordingSubmitRejected } from "../src/lib/zju/asr/recording";
 import { ReplayOperationError, replayDiagnostic } from "../src/lib/zju/replay-recovery";
 import { runMedia } from "../src/lib/zju/replay-media";
 
 const options = { apiKey: "private-fixture-secret", requestId: "original-request", resourceId: "volc.seedasr.auc", durationMs: 1000, signal: new AbortController().signal, intervalMs: 1, retryDelayMs: 1 };
 const success = () => Response.json({result:{text:"已恢复",utterances:[{start_time:0,end_time:1000,text:"已恢复"}]}},{headers:{"X-Api-Status-Code":"20000000"}});
+
+test("explicit submit resource refusal is recoverable without treating missing or uncertain tasks as rejected", async () => {
+  await assert.rejects(submitRecording({...options,pcm:Buffer.alloc(32000)},async()=>new Response(null,{status:403,headers:{"X-Api-Status-Code":"45000030"}})),error=>recordingSubmitRejected(error) && error instanceof ReplayOperationError && !error.retryable && error.message.includes("授权"));
+  assert.equal(recordingSubmitRejected(new ReplayOperationError("missing",false,{stage:"query",httpStatus:200,providerCode:"45000092"})),false);
+  assert.equal(recordingSubmitRejected(new ReplayOperationError("unknown",true,{stage:"submit",httpStatus:503})),false);
+  assert.equal(recordingSubmitRejected(new ReplayOperationError("query denied",false,{stage:"query",httpStatus:403,providerCode:"45000030"})),false);
+});
 
 test("query survives a network reset, 503, 429 and truncated JSON using only the original task ID", async () => {
   let calls = 0;
@@ -36,6 +43,36 @@ test("uncertain submit is never retried by the HTTP adapter", async () => {
   let calls=0;
   await assert.rejects(submitRecording({...options,pcm:Buffer.alloc(32000)},async()=>{calls++;throw Error("response lost");}),e=>e instanceof ReplayOperationError && e.retryable && e.details.stage==="submit");
   assert.equal(calls,1);
+});
+
+test("upload timeouts retain safe classification and caller cancellation interrupts an in-flight submit",async()=>{
+  await assert.rejects(submitRecording({...options,pcm:Buffer.alloc(32000)},async()=>{throw Object.assign(new Error("private upstream detail"),{name:"TimeoutError"});}),e=>e instanceof ReplayOperationError&&e.details.networkReason==="timeout"&&!e.message.includes("private"));
+  const abort=new AbortController();let requests=0;
+  const pending=submitRecording({...options,signal:abort.signal,pcm:Buffer.alloc(32000)},async(_url,init)=>{requests++;await new Promise<void>((_resolve,reject)=>init!.signal!.addEventListener("abort",()=>reject(init!.signal!.reason),{once:true}));return new Response();});
+  abort.abort();await assert.rejects(pending,{name:"AbortError"});assert.equal(requests,1);
+});
+
+test("malformed successful results retry the original query and cannot silently become completed empty subtitles", async () => {
+  for (const result of [{}, [], {text:"",utterances:[]}, {text:"字幕",utterances:[{text:"字幕",start_time:1,end_time:0}]}]) {
+    let queries=0;
+    const recovered=await pollRecording(options,async(url,init)=>{
+      assert.ok(String(url).endsWith("/query"));assert.equal((init!.headers as Record<string,string>)["X-Api-Request-Id"],options.requestId);
+      queries++;return queries===1?Response.json({result},{headers:{"X-Api-Status-Code":"20000000"}}):success();
+    });
+    assert.equal(queries,2);assert.equal(recovered.text,"已恢复");
+  }
+  let calls=0;
+  await assert.rejects(pollRecording(options,async()=>{calls++;return Response.json({result:{}},{headers:{"X-Api-Status-Code":"20000000"}});}),e=>e instanceof ReplayOperationError&&e.retryable);
+  assert.equal(calls,5);
+});
+
+test("transient provider business errors retry queries while missing tasks require operator review",async()=>{
+  for(const code of ["55000000","55000001","55000031"]){
+    let calls=0;
+    const result=await pollRecording(options,async()=>++calls===1?new Response(null,{headers:{"X-Api-Status-Code":code}}):success());
+    assert.equal(result.text,"已恢复");assert.equal(calls,2);
+  }
+  await assert.rejects(pollRecording(options,async()=>new Response(null,{headers:{"X-Api-Status-Code":"45000092"}})),e=>e instanceof ReplayOperationError&&!e.retryable&&e.message.includes("维护人员"));
 });
 
 test("cancelling during query backoff prevents further requests", async () => {

@@ -6,7 +6,7 @@ import { ASR_QUEUE_LOCK, asrConcurrency, reserveAsrBudget, AsrBudgetError } from
 import { loadSubtitleKey } from "./subtitle-worker";
 import { authorizeReplay, synchronizeReplayJobs } from "./replay-transcripts";
 import { replayDuration, replayPcm } from "./replay-media";
-import { pollRecording, submitRecording, recordingExports, RECORDING_RESOURCE, type RecordingCue } from "./asr/recording";
+import { pollRecording, submitRecording, recordingExports, recordingSubmitRejected, RECORDING_RESOURCE, type RecordingCue } from "./asr/recording";
 import { exportReplayTranscriptJobs } from "./replay-exports";
 import { pauseAlignedPcm, REPLAY_OVERLAP_MS, mergeReplayCues } from "./replay-chunks";
 import { ReplayOperationError, networkCode, replayDiagnostic, REPLAY_RECOVERY_LIMIT, replayRetryDelay } from "./replay-recovery";
@@ -18,7 +18,7 @@ export async function claimReplay(owner: string) {
     const now = new Date();
     const [live, replay] = await Promise.all([tx.zjuLiveSubtitle.count({ where: { status: "running", leaseUntil: { gt: now } } }),tx.zjuReplayTranscript.count({ where: { status: "running", leaseUntil: { gt: now } } })]);
     if (live + replay >= asrConcurrency()) return null;
-    const row = await tx.zjuReplayTranscript.findFirst({ where: { OR: [{ status: "queued", OR: [{ retryAt: null }, { retryAt: { lte: now } }] },{ status: "succeeded" },{ status: "running", leaseUntil: { lt: now } }], jobs: { some: { status: { in: ACTIVE } } } }, orderBy: { createdAt: "asc" } });
+    const row = await tx.zjuReplayTranscript.findFirst({ where: { OR: [{ status: "queued", OR: [{ retryAt: null }, { retryAt: { lte: now } }] },{ status: "succeeded" },{ status: "running", leaseUntil: { lt: now } }], jobs: { some: { status: { in: ACTIVE } } } }, orderBy: [{ updatedAt: "asc" }, { id: "asc" }] });
     if (!row) return null;
     return tx.zjuReplayTranscript.update({ where: { id: row.id }, data: { status: "running", generation: { increment: 1 }, leaseOwner: owner, leaseUntil: new Date(Date.now()+LEASE_MS), error: null } });
   });
@@ -38,11 +38,24 @@ export async function prepareReplayChunk(row: ZjuReplayTranscript, durationMs: n
     const jobs = await tx.zjuToolJob.findMany({ where: { replayTranscriptId: row.id, status: { in: ACTIVE } }, select: { user: { select: { asrQuotaExempt: true } } } });
     if (!jobs.length) throw new DOMException("转录已中止。", "AbortError");
     const existing = await tx.zjuReplayTranscriptChunk.findUnique({ where: { transcriptId_startMs: { transcriptId: row.id, startMs: current.processedMs } } });
-    if (existing) return { chunk: existing, shouldSubmit: false };
+    if (existing && existing.status !== "rejected") return { chunk: existing, shouldSubmit: existing.status === "prepared" };
     await reserveAsrBudget(tx,durationMs,jobs.some(j=>j.user.asrQuotaExempt));
-    // Durable request id and conservative charge precede the network side effect.
-    const chunk = await tx.zjuReplayTranscriptChunk.create({ data: { transcriptId: row.id, startMs: current.processedMs, audioStartMs, durationMs, requestId: randomUUID(), resourceId: process.env.DOUBAO_ASR_RESOURCE_ID || RECORDING_RESOURCE } });
+    // A recorded explicit refusal can be replaced when the user requests recovery.
+    // Keep uncertain submissions query-only, even when the provider cannot find them.
+    const data = { audioStartMs, durationMs, requestId: randomUUID(), resourceId: process.env.DOUBAO_ASR_RESOURCE_ID || RECORDING_RESOURCE, status: "prepared", submittedAt: new Date() };
+    const chunk = existing
+      ? await tx.zjuReplayTranscriptChunk.update({ where: { id: existing.id }, data: { ...data, cues: undefined, submissionHistory: [...(Array.isArray(existing.submissionHistory) ? existing.submissionHistory : []), { requestId: existing.requestId, resourceId: existing.resourceId, status: existing.status, submittedAt: existing.submittedAt.toISOString() }] as Prisma.InputJsonValue } })
+      : await tx.zjuReplayTranscriptChunk.create({ data: { transcriptId: row.id, startMs: current.processedMs, ...data } });
     return { chunk, shouldSubmit: true };
+  });
+}
+export async function beginReplaySubmission(row: ZjuReplayTranscript, chunkId: string) {
+  return prisma.$transaction(async tx => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(${ASR_QUEUE_LOCK})`;
+    await lockedReplay(tx,row);
+    if (!await tx.zjuToolJob.count({ where: { replayTranscriptId: row.id, status: { in: ACTIVE } } })) throw new DOMException("转录已中止。", "AbortError");
+    const updated = await tx.zjuReplayTranscriptChunk.updateMany({ where: { id: chunkId, transcriptId: row.id, status: "prepared" }, data: { status: "submitting" } });
+    if (!updated.count) throw new DOMException("分段提交状态已改变。", "AbortError");
   });
 }
 export async function commitReplayChunk(row: ZjuReplayTranscript, chunkId: string, cues: RecordingCue[]) {
@@ -85,8 +98,10 @@ export async function readReplayMedia<T>(row: ZjuReplayTranscript, signal: Abort
     }
   }
 }
-export async function runClaimedReplay(initial: ZjuReplayTranscript, apiKey: string, parent: AbortSignal, dependencies: ReplayDependencies = defaults) {
+export async function runClaimedReplay(initial: ZjuReplayTranscript, apiKey: string, parent: AbortSignal, dependencies: ReplayDependencies = defaults, options: { maxChunks?: number } = {}) {
   let row = initial, busy = false, error: string | null = null, outcome = "queued";
+  let completedChunks = 0;
+  let activeRequestId: string | undefined;
   let recovery: { retryCount: number; retryAt: Date | null } | undefined;
   const abort = new AbortController(), signal = abort.signal;
   const stop = () => abort.abort(); parent.addEventListener("abort",stop,{once:true}); if (parent.aborted) stop();
@@ -110,23 +125,37 @@ export async function runClaimedReplay(initial: ZjuReplayTranscript, apiKey: str
       signal.throwIfAborted();
       const pending = await prisma.zjuReplayTranscriptChunk.findUnique({ where: { transcriptId_startMs: { transcriptId: row.id, startMs: row.processedMs } } });
       let chunk = pending;
-      if (!chunk) {
+      if (!chunk || chunk.status === "rejected" || chunk.status === "prepared") {
         // Resolve a fresh authorized URL for every chunk; never persist signed URLs.
-        const audioStartMs = Math.max(0,row.processedMs-REPLAY_OVERLAP_MS);
-        let pcm: Buffer | null = await readReplayMedia(row,signal,dependencies.resolve,url=>dependencies.pcm(url,audioStartMs,Math.min(60000,row.durationMs-audioStartMs),signal));
+        const preparedChunk = chunk?.status === "prepared" ? chunk : null;
+        const audioStartMs = preparedChunk?.audioStartMs ?? Math.max(0,row.processedMs-REPLAY_OVERLAP_MS);
+        let pcm: Buffer | null = await readReplayMedia(row,signal,dependencies.resolve,url=>dependencies.pcm(url,audioStartMs,preparedChunk?.durationMs ?? Math.min(60000,row.durationMs-audioStartMs),signal));
         const original = pcm;
-        pcm = pauseAlignedPcm(pcm,audioStartMs+pcm.length/32 >= row.durationMs-100);
+        if (!preparedChunk) pcm = pauseAlignedPcm(pcm,audioStartMs+pcm.length/32 >= row.durationMs-100);
+        if (preparedChunk && Math.abs(pcm.length/32-preparedChunk.durationMs) > 1) { original.fill(0); throw new ReplayOperationError("音频分段恢复读取不完整，未提交识别。", true, { stage: "media", mediaReason: "decode" }); }
         const durationMs = Math.round(pcm.length/32);
         if (durationMs <= 0 || durationMs > 60000) throw new Error("解码音频时长无效。");
         try {
           signal.throwIfAborted();
           const prepared = await prepareReplayChunk(row,durationMs,audioStartMs); chunk = prepared.chunk;
+          activeRequestId = chunk.requestId;
           // Aborting after the reservation leaves a queryable id, never a blind paid retry.
           signal.throwIfAborted();
           if (prepared.shouldSubmit) {
-            try { await dependencies.submit({ apiKey, requestId: chunk.requestId, resourceId: chunk.resourceId, pcm, signal, context: `${row.title.slice(0,64)}
-${row.txt.replace(/^\ufeff/,"").slice(-256)}` }); }
+            // A crash before this boundary leaves a safely resumable prepared
+            // ID. At/after it, never guess whether the network accepted audio.
+            await beginReplaySubmission(row,chunk.id);
+            try {
+              await dependencies.submit({ apiKey, requestId: chunk.requestId, resourceId: chunk.resourceId, pcm, signal, context: `${row.title.slice(0,64)}\n${row.txt.replace(/^\ufeff/,"").slice(-256)}` });
+              await prisma.$transaction(async tx => { await lockedReplay(tx,row); await tx.zjuReplayTranscriptChunk.update({ where: { id: chunk!.id }, data: { status: "submitted" } }); });
+            }
             catch (error) {
+              if (recordingSubmitRejected(error)) {
+                await prisma.$transaction(async tx => {
+                  await lockedReplay(tx,row);
+                  await tx.zjuReplayTranscriptChunk.update({ where: { id: chunk!.id }, data: { status: "rejected" } });
+                });
+              }
               signal.throwIfAborted();
               if (!(error instanceof ReplayOperationError) || !error.retryable) throw error;
               // Submission may have been accepted. Query this ID, never submit again.
@@ -136,18 +165,23 @@ ${row.txt.replace(/^\ufeff/,"").slice(-256)}` }); }
         } finally { original.fill(0); pcm = null; }
       }
       signal.throwIfAborted();
+      activeRequestId = chunk!.requestId;
       const result = await dependencies.poll({ apiKey, requestId: chunk!.requestId, resourceId: chunk!.resourceId, durationMs: chunk!.durationMs, signal });
       row = await commitReplayChunk(row,chunk!.id,result.cues);
       await synchronizeReplayJobs(row);
+      completedChunks++;
       // Small differences between container duration and decoded PCM are common.
       if (row.durationMs - row.processedMs < 100) break;
+      if (completedChunks >= (options.maxChunks ?? Infinity)) break;
     }
-    await dependencies.export(row,signal);
-    outcome = "succeeded";
+    if (row.processedMs >= row.durationMs-100) {
+      await dependencies.export(row,signal);
+      outcome = "succeeded";
+    }
     recovery = { retryCount: 0, retryAt: null };
   } catch (e) {
     if (!signal.aborted && !(e instanceof Error && e.name === "AbortError")) {
-      replayDiagnostic("run-interrupted", e, { transcriptId: row.id, startMs: row.processedMs, attempt: row.retryCount });
+      replayDiagnostic("run-interrupted", e, { transcriptId: row.id, requestId: activeRequestId, startMs: row.processedMs, attempt: row.retryCount });
       outcome = e instanceof AsrBudgetError ? "limited" : "failed";
       error = e instanceof Error && /^(今日|火山引擎|当前分段|没有可访问|音频|回放|解码|识别结果|无法启动|无法确认)/.test(e.message) ? e.message : "转录暂时中断。已完成分段保留；重新导出会查询原任务，避免重复提交计费。";
       if (e instanceof ReplayOperationError && e.retryable && row.retryCount < REPLAY_RECOVERY_LIMIT) {
@@ -163,11 +197,21 @@ ${row.txt.replace(/^\ufeff/,"").slice(-256)}` }); }
     if (updated.count) await synchronizeReplayJobs(await prisma.zjuReplayTranscript.findUniqueOrThrow({ where: { id: row.id } }));
   }
 }
-export async function runReplayWorker(signal: AbortSignal) {
-  const apiKey = await loadSubtitleKey();
-  while (!signal.aborted) {
-    const row = await claimReplay(randomUUID());
-    if (row) await runClaimedReplay(row,apiKey,signal);
-    if (!signal.aborted) await sleep(1000,undefined,{signal}).catch(()=>{});
-  }
+export async function runReplayWorker(parent: AbortSignal, options: { apiKey?: string; claim?: typeof claimReplay; run?: typeof runClaimedReplay; intervalMs?: number } = {}) {
+  const apiKey = options.apiKey ?? await loadSubtitleKey();
+  const abort = new AbortController(), signal = abort.signal;
+  const stop = () => abort.abort(); parent.addEventListener("abort",stop,{once:true}); if (parent.aborted) stop();
+  const tasks = new Set<Promise<void>>();
+  try {
+    while (!signal.aborted) {
+      const row = await (options.claim ?? claimReplay)(randomUUID());
+      if (row) {
+        const task = (options.run ?? runClaimedReplay)(row,apiKey,signal,defaults,{ maxChunks: 5 })
+          .catch(() => console.error("Replay subtitle task stopped unexpectedly"))
+          .finally(() => tasks.delete(task));
+        tasks.add(task);
+      }
+      if (!signal.aborted) await sleep(options.intervalMs ?? 1000,undefined,{signal}).catch(()=>{});
+    }
+  } finally { abort.abort(); parent.removeEventListener("abort",stop); await Promise.allSettled(tasks); }
 }

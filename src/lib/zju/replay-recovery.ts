@@ -4,7 +4,9 @@ type FailureDetails = {
   stage: "submit" | "query" | "media" | "resolve";
   httpStatus?: number;
   providerCode?: string;
+  providerLogId?: string;
   networkCode?: string;
+  networkReason?: "timeout" | "transport";
   mediaReason?: "timeout" | "http" | "network" | "decode" | "empty" | "spawn";
   exitCode?: number;
 };

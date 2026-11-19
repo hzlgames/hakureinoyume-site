@@ -1,5 +1,5 @@
 import { REPLAY_FILES } from "../../../lib/zju/replay-transcripts";
-import { artifactExpiresAt, artifactsExpired } from "../../../lib/zju/artifacts";
+import { artifactCreatedAt, artifactExpiresAt, artifactsExpired } from "../../../lib/zju/artifacts";
 import { NextResponse } from "next/server";
 import { getCurrentSession } from "../../../lib/admin";
 import { getStoredZjuAccount } from "../../../lib/zju";
@@ -91,8 +91,9 @@ export function serializeZjuJob<T extends Record<string, unknown>>(job: T) {
   delete result.workDir;
 
   const persistent = typeof job.replayTranscriptId === "string";
+  const generatedAt = artifactCreatedAt({ createdAt: job.createdAt as Date, finishedAt: job.finishedAt as Date | null, replayTranscriptId: job.replayTranscriptId });
   let output = job.output;
-  if (artifactsExpired(job.createdAt as Date)) {
+  if (artifactsExpired(generatedAt)) {
     const record = asRecord(output);
     const files = Array.isArray(record.files) ? record.files : [];
     output = { ...record, files: persistent ? files.filter(file => Object.values(REPLAY_FILES).some(name => asRecord(file).name === name)) : [] };
@@ -100,8 +101,8 @@ export function serializeZjuJob<T extends Record<string, unknown>>(job: T) {
   return {
     ...result,
     persistentFiles: persistent,
-    expiresAt: persistent ? null : artifactExpiresAt(job.createdAt as Date).toISOString(),
-    filesExpired: !persistent && artifactsExpired(job.createdAt as Date),
+    expiresAt: persistent ? null : artifactExpiresAt(generatedAt).toISOString(),
+    filesExpired: !persistent && artifactsExpired(generatedAt),
     output: sanitizeZjuJobOutput(output)
   };
 }

@@ -9,6 +9,11 @@ import { ZipFile } from "yazl";
 // to be retained for the full two-day maximum advertised in the UI.
 export const ARTIFACT_TTL_MS = 47 * 60 * 60 * 1000;
 export type Artifact = { name: string; path: string; size: number; id?: string };
+// Replay jobs may wait for days or be restored in place. Their package lifetime
+// starts when packaging completes; permanent database subtitles have no expiry.
+export function artifactCreatedAt(job: { createdAt: Date | string; finishedAt?: Date | string | null; replayTranscriptId?: unknown }) {
+  return typeof job.replayTranscriptId === "string" && job.finishedAt ? job.finishedAt : job.createdAt;
+}
 export function artifactExpiresAt(createdAt: Date | string) {
   return new Date(new Date(createdAt).getTime() + ARTIFACT_TTL_MS);
 }

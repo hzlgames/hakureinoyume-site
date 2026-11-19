@@ -5,7 +5,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
-import { artifactExpiresAt, artifactsExpired, packageArtifacts } from "../src/lib/zju/artifacts";
+import { artifactCreatedAt, artifactExpiresAt, artifactsExpired, packageArtifacts } from "../src/lib/zju/artifacts";
 import { safeRichHtml } from "../src/lib/zju/rich-html";
 import { parseWebplusDoc } from "../src/lib/zju/webplus";
 import { changedScores, calculateMetrics } from "../src/lib/zju/grade-core";
@@ -29,6 +29,10 @@ test("downloads bundle related Markdown assets and keep small independent attach
     assert.ok(artifactExpiresAt(created).getTime() - created.getTime() < 48 * 3600000);
     assert.equal(artifactsExpired(created, artifactExpiresAt(created).getTime()), true);
     assert.equal(artifactsExpired(created, created.getTime()), false);
+    const generated = new Date("2026-11-20T00:00:00Z");
+    assert.equal(artifactCreatedAt({createdAt:created,finishedAt:generated,replayTranscriptId:"replay"}),generated);
+    assert.equal(artifactsExpired(artifactCreatedAt({createdAt:created,finishedAt:generated,replayTranscriptId:"replay"}),generated.getTime()),false);
+    assert.equal(artifactCreatedAt({createdAt:created,finishedAt:generated}),created);
   } finally { await fs.rm(dir, { recursive: true, force: true }); }
 });
 test("SaveDoc follows upstream body extraction and decodes attachment names", () => {

@@ -7,6 +7,7 @@ import { asRecord, buildClassroomClient, getZjuDataRoot, pathSegment, toJsonValu
 import { mergeReplayCues } from "./replay-chunks";
 import { replayOutput, REPLAY_FILES } from "./replay-transcripts";
 import type { RecordingCue } from "./asr/recording";
+import { recordingExports } from "./asr/recording";
 
 type ExportDependencies = {
   client: (userId: string) => Promise<ClassroomExportOptions["client"]>;
@@ -15,7 +16,16 @@ type ExportDependencies = {
 const defaults: ExportDependencies = { client: async userId => buildClassroomClient(await getZjuSecret(userId)), root: getZjuDataRoot() };
 export async function exportReplayTranscriptJobs(row: ZjuReplayTranscript, parent: AbortSignal, dependencies = defaults) {
   const chunks = await prisma.zjuReplayTranscriptChunk.findMany({ where: { transcriptId: row.id, status: "succeeded" }, orderBy: { startMs: "asc" } });
-  const subtitles = mergeReplayCues(chunks.map(c => ({ startMs: c.startMs, audioStartMs: c.audioStartMs, cues: c.cues as RecordingCue[] ?? [] }))).map(c => ({ beginSec: c.startMs/1000, text: c.text }));
+  const merged = mergeReplayCues(chunks.map(c => ({ startMs: c.startMs, audioStartMs: c.audioStartMs, cues: c.cues as RecordingCue[] ?? [] })));
+  const texts = recordingExports(merged);
+  // Rebuild derived text from the original cues when merger rules improve;
+  // cached Markdown, SRT, TXT and persistent downloads must agree.
+  if (texts.srt !== row.srt || texts.txt !== row.txt) {
+    const updated = await prisma.zjuReplayTranscript.updateMany({ where: { id: row.id, status: "running", generation: row.generation, leaseOwner: row.leaseOwner, leaseUntil: { gt: new Date() } }, data: texts });
+    if (!updated.count) throw new DOMException("导出租约已失效。", "AbortError");
+    row = { ...row, ...texts };
+  }
+  const subtitles = merged.map(c => ({ beginSec: c.startMs/1000, text: c.text }));
   for (;;) {
     parent.throwIfAborted();
     const job = await prisma.zjuToolJob.findFirst({ where: { replayTranscriptId: row.id, status: { in: ["queued","running"] } }, orderBy: { createdAt: "asc" } });

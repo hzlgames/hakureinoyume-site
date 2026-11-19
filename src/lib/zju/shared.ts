@@ -1,6 +1,7 @@
 // ZJU 工具通用底座：加密、凭据类型、login-zju 客户端构建、解析与文件名/路径辅助。
 import crypto from "crypto";
 import { serializeClientLogin } from "./client-login";
+import { quietZjuClient, withQuietZjuLogs } from "./quiet-logs";
 import type { Prisma } from "../../generated/prisma/client";
 
 type CoursesClient = import("login-zju").COURSES;
@@ -88,9 +89,9 @@ function buildCoursesClient(secret: StoredZjuSecret) {
 }
 
 function buildClassroomClient(secret: StoredZjuSecret) {
-  return import("login-zju").then(({ CLASSROOM, ZJUAM }) => {
-    return new CLASSROOM(new ZJUAM(secret.username, secret.password));
-  });
+  return withQuietZjuLogs(() => import("login-zju").then(({ CLASSROOM, ZJUAM }) => {
+    return quietZjuClient(new CLASSROOM(new ZJUAM(secret.username, secret.password)));
+  }));
 }
 
 function buildLibClient(secret: StoredZjuSecret) {
