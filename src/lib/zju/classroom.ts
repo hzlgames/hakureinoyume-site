@@ -4,6 +4,7 @@ import prisma from "../prisma";
 import { getZjuSecret } from "./account";
 import { activeJobs, createJobLogger } from "./jobs";
 import { getReplayUrl } from "./live-core";
+import { createReplayPlaybackAuthorizer } from "./replay-playback";
 import {
   buildClassroomClient, getZjuDataRoot,
   pathSegment, readNumber, readString, toJsonValue
@@ -32,20 +33,21 @@ export async function getClassroomVideos(userId: string, courseId: string): Prom
   if (!response.ok) throw new Error("课堂视频读取失败。");
   const payload = await response.json() as { result?: { data?: Array<Record<string, unknown>> } };
   const list = payload.result?.data ?? [];
+  const authorizePlayback = createReplayPlaybackAuthorizer(client);
 
-  return list
+  return Promise.all(list
     .filter((video) => String(video.status) === "6")
     .sort((left, right) => Number(right.start_at) - Number(left.start_at))
-    .map((video) => {
+    .map(async (video) => {
       const playbackUrl = getReplayUrl(video.content);
       return {
         subId: String(readNumber(video.sub_id) ?? readString(video.sub_id)),
         courseId: String(readNumber(video.course_id) ?? readString(video.course_id) ?? courseId),
         title: readString(video.title) || "未命名视频",
         startAt: readNumber(video.start_at) ?? 0,
-        playbackUrl
+        playbackUrl: playbackUrl ? await authorizePlayback(playbackUrl) : null
       };
-    });
+    }));
 }
 
 export async function createTranscriptJob(input: {

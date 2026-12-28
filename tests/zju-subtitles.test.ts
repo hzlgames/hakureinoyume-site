@@ -88,7 +88,7 @@ test("only the classroom stream is eligible and an upstream 403 cannot grant sub
   assert.equal(isClassroomStream({ name: "教师画面", audioSource: "classroom" }), true);
   assert.equal(isClassroomStream({ name: "画面 1" }), false);
   context.mock.method(globalThis, "fetch", async () => new Response("forbidden", { status: 403 }));
-  await assert.rejects(verifySubtitleMediaAccess("https://livepgc.cmc.zju.edu.cn/test.m3u8"), /无法访问/);
+  await assert.rejects(verifySubtitleMediaAccess("https://livepgc.cmc.zju.edu.cn/test.m3u8"), /智云媒体服务器拒绝本站读取.*HTTP 403/);
   await assert.rejects(verifySubtitleMediaAccess("http://127.0.0.1/private"), /来源/);
   context.mock.restoreAll();
 });

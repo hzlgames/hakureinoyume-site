@@ -3,6 +3,7 @@ import { artifactCreatedAt, artifactExpiresAt, artifactsExpired } from "../../..
 import { NextResponse } from "next/server";
 import { getCurrentSession } from "../../../lib/admin";
 import { getStoredZjuAccount } from "../../../lib/zju";
+import { ZjuMediaAccessError } from "../../../lib/zju/subtitle-media";
 
 export function zjuJson(data: unknown, init?: ResponseInit) {
   const response = NextResponse.json(data, init);
@@ -108,6 +109,9 @@ export function serializeZjuJob<T extends Record<string, unknown>>(job: T) {
 }
 
 export function routeError(error: unknown) {
+  if (error instanceof ZjuMediaAccessError) {
+    return zjuJson({ error: "zju_media_unavailable", message: error.message }, { status: error.status });
+  }
   const message = error instanceof Error ? error.message : "请求处理失败。";
   return zjuJson({ error: "zju_error", message }, { status: 500 });
 }

@@ -1,5 +1,6 @@
 // Adapted from the user-provided livePlayer.js. Keep signed stream URLs uncached.
 import { asRecord, readNumber, readString } from "./shared";
+import { createReplayPlaybackAuthorizer } from "./replay-playback";
 
 export type LiveCourse = { id: string; title: string; teacher: string };
 export type LiveLesson = { subId: string; courseId: string; title: string; status: string; type: string; startAt: number; room: string; playbackUrl: string | null };
@@ -40,6 +41,7 @@ function lesson(row: Record<string, unknown>, courseId = ""): LiveLesson {
 }
 export function createLiveApi(client: Client, now = Date.now) {
   const cache = new Map<string, { expires: number; data: unknown }>();
+  const authorizePlayback = createReplayPlaybackAuthorizer(client, now);
   async function request(url: string, options: { ttl?: number; refresh?: boolean; headers?: HeadersInit; info?: boolean; signal?: AbortSignal } = {}) {
     options.signal?.throwIfAborted();
     const hit = cache.get(url);
@@ -73,7 +75,8 @@ export function createLiveApi(client: Client, now = Date.now) {
     },
     async lessons(courseId: string, refresh = false, signal?: AbortSignal): Promise<LiveLesson[]> {
       const rows = await list(`${BASE}v2/course/catalogue?course_id=${encodeURIComponent(courseId)}`, { ttl: 60000, refresh, signal });
-      return rows.map(row => lesson(row, courseId)).filter(l => validLiveId(l.subId)).sort((a, b) => b.startAt - a.startAt);
+      const lessons = rows.map(row => lesson(row, courseId)).filter(l => validLiveId(l.subId)).sort((a, b) => b.startAt - a.startAt);
+      return Promise.all(lessons.map(async item => ({ ...item, playbackUrl: item.playbackUrl ? await authorizePlayback(item.playbackUrl, signal) : null })));
     },
     async today(refresh = false): Promise<LiveLesson[]> {
       const groups = await list(TODAY, { ttl: 60000, refresh });

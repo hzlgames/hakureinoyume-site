@@ -3,6 +3,7 @@ import { heartbeatLiveSubtitles, joinLiveSubtitles, leaveLiveSubtitles, readLive
 import { lessonKey } from "../../../../../../lib/zju/subtitle-core";
 import { requireAdmin } from "../../../../../../lib/admin";
 import prisma from "../../../../../../lib/prisma";
+import { ZjuMediaAccessError } from "../../../../../../lib/zju/subtitle-media";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 function identity(params: URLSearchParams) { const value = { courseId: params.get("courseId") ?? "", subId: params.get("subId") ?? "" }; lessonKey(value); return value; }
@@ -14,7 +15,10 @@ export async function GET(request: Request) {
     const after = raw === null ? -1 : Number(raw);
     if (!Number.isSafeInteger(after) || after < -1) return json({ message: "字幕游标无效。" }, 400);
     return json({ subtitle: await readLiveSubtitles(user.userId, identity(params), after) });
-  } catch { return json({ message: "无法读取此课节字幕，请检查课程访问权限。" }, 403); }
+  } catch (error) {
+    if (error instanceof ZjuMediaAccessError) return json({ error: "zju_media_unavailable", message: error.message }, error.status);
+    return json({ message: "无法读取此课节字幕，请检查课程访问权限。" }, 403);
+  }
 }
 export async function POST(request: Request) {
   const origin = request.headers.get("origin");
@@ -38,5 +42,8 @@ export async function POST(request: Request) {
     if (input.action === "heartbeat") { await heartbeatLiveSubtitles(user.userId, lesson, clientId); return json({ ok: true }); }
     if (input.action === "leave") { await leaveLiveSubtitles(user.userId, lesson, clientId); return json({ ok: true }); }
     return json({ message: "字幕操作无效。" }, 400);
-  } catch (error) { return json({ message: error instanceof Error && !/Prisma|database|\n/i.test(error.message) ? error.message : "字幕服务暂不可用。" }, 400); }
+  } catch (error) {
+    if (error instanceof ZjuMediaAccessError) return json({ error: "zju_media_unavailable", message: error.message }, error.status);
+    return json({ message: error instanceof Error && !/Prisma|database|\n/i.test(error.message) ? error.message : "字幕服务暂不可用。" }, 400);
+  }
 }

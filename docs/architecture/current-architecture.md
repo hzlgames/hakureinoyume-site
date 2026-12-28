@@ -98,13 +98,13 @@
 - `GET /api/zju/courses/[courseId]/scores`：读取指定课程的作业和考试分数，要求已验证 ZJU 账号。
 - `GET /api/zju/courses/[courseId]/materials`：读取指定课程的资料列表，要求已验证 ZJU 账号。
 - `GET /api/zju/courses/[courseId]/activities`：读取指定课程可自动完成的活动（视频/页面/资料）及完成状态，供自动刷课挑选，要求已验证 ZJU 账号。
-- `GET /api/zju/quiz/courses`：读取测验答案工具可选课程列表，要求已验证 ZJU 账号，并使用当前用户的 `COURSES` 客户端。
+- `GET /api/zju/quiz/courses`：读取测验答案工具可选课程列表，包含所有学期和课程状态（含已结束课程），不依赖学期 `is_active` 标记；要求已验证 ZJU 账号，并使用当前用户的 `COURSES` 客户端。
 - `GET /api/zju/quiz/courses/[courseId]/classrooms`：读取指定课程中进行中的互动列表，要求已验证 ZJU 账号，并使用当前用户的 `COURSES` 客户端。
 - `GET /api/zju/quiz/classrooms/[classroomId]/answers`：读取指定互动的题目、选项和参考答案，要求已验证 ZJU 账号，并使用当前用户的 `COURSES` 客户端；页面读取答案时通过 `courses.zju/quiz` 任务运行。
 - `GET /api/zju/classroom/courses`：读取智云课堂课程列表，要求已验证 ZJU 账号。
-- `GET /api/zju/classroom/live?action=today|courses|lessons|streams`：使用当前用户的 `CLASSROOM` 客户端查询直播、课程、课节与播放画面。课程缓存 5 分钟，目录和今日直播缓存 1 分钟，`refresh=1` 绕过缓存；直播签名链接不缓存。缓存按用户和凭据指纹隔离，客户端最多保留 50 个、单客户端目录最多 200 条。
+- `GET /api/zju/classroom/live?action=today|courses|lessons|streams`：使用当前用户的 `CLASSROOM` 客户端查询直播、课程、课节与播放画面。课程缓存 5 分钟，目录和今日直播缓存 1 分钟，`refresh=1` 绕过缓存；直播签名链接不缓存。回放链接经 `replay-playback.ts` 使用当前智云用户身份生成官方 `t` 播放鉴权参数，每次响应重新签名，目录缓存保留上游原数据。缓存按用户和凭据指纹隔离，客户端最多保留 50 个、单客户端目录最多 200 条。
 - `POST /api/zju/jobs` 支持 `classroom.zju/live-scan`，刷新并检测我的课程直播；结果包含直播课节、检测失败课程和检测数量，可通过统一任务接口轮询及取消。
-- `GET /api/zju/classroom/courses/[courseId]/videos`：读取指定智云课堂课程的录播列表与回放链接，要求已验证 ZJU 账号。
+- `GET /api/zju/classroom/courses/[courseId]/videos`：读取指定智云课堂课程的录播列表与回放链接，要求已验证 ZJU 账号；回放 URL 按调用者自己的智云用户与租户身份即时添加 `t` 播放鉴权，保留上游 CDN 签名参数。
 - `GET /api/zju/library/loans`：读取当前用户的图书馆在借图书与到期/可续借状态，要求已验证 ZJU 账号。
 - `POST /api/zju/library/renew`：按条码续借选中的图书，要求已验证 ZJU 账号。
 - `GET|POST /api/zju/jobs`：列出当前用户最近 ZJU 工具任务，或创建任务（课程资料下载 `courses.zju/materialDown`、自动刷课 `courses.zju/autoplay`、测验答案 `courses.zju/quiz`、课堂转录 `classroom.zju/transcript`、WebPlus 存档 `webplus.zju/archive`），要求已验证 ZJU 账号。API 输出会过滤内部工作目录和文件绝对路径。

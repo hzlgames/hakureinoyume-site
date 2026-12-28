@@ -5,7 +5,30 @@ import os from "node:os";
 import path from "node:path";
 import { execFileSync } from "node:child_process";
 import { buildClassroomTranscript, type ClassroomExportOptions } from "../src/lib/zju/classroom-export";
-import { serializeZjuJob } from "../src/app/api/zju/_shared";
+import { routeError, serializeZjuJob } from "../src/app/api/zju/_shared";
+import { verifySubtitleMediaAccess } from "../src/lib/zju/subtitle-media";
+
+test("media failures reach the export API as upstream errors rather than account permission failures", async t => {
+  for (const timeout of [false, true]) {
+    t.mock.method(globalThis, "fetch", async () => {
+      if (timeout) throw new DOMException("private signed URL", "TimeoutError");
+      return new Response("private upstream body", { status: 403 });
+    });
+    try {
+      await verifySubtitleMediaAccess("https://vod.cmc.zju.edu.cn/test.mp4?auth_key=private");
+      assert.fail("media probe should fail");
+    } catch (error) {
+      const response = routeError(error);
+      assert.equal(response.status, timeout ? 504 : 502);
+      assert.match(response.headers.get("cache-control") ?? "", /no-store/);
+      const body = await response.json();
+      assert.equal(body.error, "zju_media_unavailable");
+      assert.match(body.message, timeout ? /超时/ : /智云媒体服务器拒绝本站读取.*HTTP 403/);
+      assert.doesNotMatch(JSON.stringify(body), /private|auth_key|当前账号/);
+    }
+    t.mock.restoreAll();
+  }
+});
 
 test("both subtitle choices preserve PPT + Markdown + ZIP, and Volcengine replaces all school captions", async () => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(),"classroom-export-"));

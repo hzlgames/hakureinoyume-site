@@ -2,16 +2,11 @@ import prisma from "../prisma";
 import { getLiveApi } from "./live";
 import type { LiveLesson } from "./live-core";
 import { lessonKey, SUBTITLE_TTL_MS, VIEWER_TTL_MS, type SubtitleIdentity, type SubtitleSnapshot } from "./subtitle-core";
+import { verifySubtitleMediaAccess } from "./subtitle-media";
+export { verifySubtitleMediaAccess } from "./subtitle-media";
 
 const access = new Map<string, { until: number; lesson: LiveLesson; api: Awaited<ReturnType<typeof getLiveApi>> }>();
 export function validSubtitleClient(value: unknown): value is string { return typeof value === "string" && /^[a-zA-Z0-9-]{16,80}$/.test(value); }
-export async function verifySubtitleMediaAccess(url: string) {
-  const parsed = new URL(url);
-  if (!/\.cmc\.zju\.edu\.cn$/.test(parsed.hostname)) throw new Error("课节媒体来源无效。");
-  const response = await fetch(url, { headers: { Range: "bytes=0-0" }, signal: AbortSignal.timeout(15000) });
-  await response.body?.cancel().catch(() => {});
-  if (!response.ok || response.headers.get("content-type")?.includes("text/html")) throw new Error("当前账号无法访问课节媒体。");
-}
 export async function authorizeSubtitleLesson(userId: string, identity: SubtitleIdentity, refresh = false) {
   const key = `${userId}:${lessonKey(identity)}`;
   // getLiveApi checks the user's current saved credentials even on an access-cache hit.

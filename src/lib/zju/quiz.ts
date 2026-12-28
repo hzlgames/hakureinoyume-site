@@ -19,10 +19,6 @@ function quizOptionLabel(sort: unknown) {
 
 export async function getQuizCourses(userId: string): Promise<ZjuQuizCourse[]> {
   const client = await buildCoursesClient(await getZjuSecret(userId));
-  const semestersPayload = await quizFetchJson(client, `https://courses.zju.edu.cn/api/my-semesters?fields=id,name,sort,is_active,code`);
-  const semesters = Array.isArray(semestersPayload.semesters) ? semestersPayload.semesters as Array<Record<string, unknown>> : [];
-  const activeSemesterIds = semesters.filter((semester) => Boolean(semester.is_active)).map((semester) => readNumber(semester.id) ?? readString(semester.id));
-
   const params = new URLSearchParams();
   params.set("page", "1");
   params.set("page_size", "1000");
@@ -30,9 +26,11 @@ export async function getQuizCourses(userId: string): Promise<ZjuQuizCourse[]> {
   params.set("normal", '{"version":7,"apiVersion":"1.1.0"}');
   params.set("conditions", JSON.stringify({
     role: [],
-    semester_id: activeSemesterIds,
+    // Autumn, winter and combined semesters can have different is_active flags.
+    // Include every semester and status so accessible courses remain selectable.
+    semester_id: [],
     academic_year_id: [],
-    status: ["ongoing", "notStarted"],
+    status: [],
     course_type: [],
     effectiveness: [],
     published: [],

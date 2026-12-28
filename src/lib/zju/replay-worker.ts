@@ -6,6 +6,7 @@ import { ASR_QUEUE_LOCK, asrConcurrency, reserveAsrBudget, AsrBudgetError } from
 import { loadSubtitleKey } from "./subtitle-worker";
 import { authorizeReplay, synchronizeReplayJobs } from "./replay-transcripts";
 import { replayDuration, replayPcm } from "./replay-media";
+import { ZjuMediaAccessError } from "./subtitle-media";
 import { pollRecording, submitRecording, recordingExports, recordingSubmitRejected, RECORDING_RESOURCE, type RecordingCue } from "./asr/recording";
 import { exportReplayTranscriptJobs } from "./replay-exports";
 import { pauseAlignedPcm, REPLAY_OVERLAP_MS, mergeReplayCues } from "./replay-chunks";
@@ -72,15 +73,21 @@ export type ReplayDependencies = { duration: typeof replayDuration; pcm: typeof 
 const defaults: ReplayDependencies = { duration: replayDuration, pcm: replayPcm, submit: submitRecording, poll: pollRecording, export: exportReplayTranscriptJobs, resolve: async (row, signal, refresh) => {
   const jobs = await prisma.zjuToolJob.findMany({ where: { replayTranscriptId: row.id, status: { in: ACTIVE } }, select: { userId: true }, orderBy: { createdAt: "asc" } });
   let temporary = false;
+  let mediaError: ZjuMediaAccessError | undefined;
   for (const {userId} of jobs) {
     signal.throwIfAborted();
     try { const lesson = await authorizeReplay(userId,row.courseId,row.subId,refresh); signal.throwIfAborted(); return lesson.playbackUrl!; }
     catch (error) {
       signal.throwIfAborted();
+      if (error instanceof ZjuMediaAccessError) {
+        mediaError = error;
+        temporary ||= error.retryable;
+      }
       temporary ||= !!networkCode(error) || error instanceof Error && (error.name === "TimeoutError" || error instanceof TypeError || /HTTP (408|429|5\d\d)/.test(error.message));
     }
   }
-  if (temporary) throw new ReplayOperationError("回放授权服务暂时无法连接，请稍后自动重试。", true, { stage: "resolve" });
+  if (temporary) throw new ReplayOperationError("回放媒体或授权服务暂不可用，请稍后自动重试。", true, { stage: "resolve" });
+  if (mediaError) throw mediaError;
   throw new Error("没有可访问此回放的有效请求者，请重新验证 ZJU 账号。");
 } };
 export async function readReplayMedia<T>(row: ZjuReplayTranscript, signal: AbortSignal, resolve: ReplayDependencies["resolve"], read: (url: string) => Promise<T>, retryDelayMs = 1000): Promise<T> {
