@@ -7,7 +7,6 @@ import {
   fetchJson,
   formatDateTime,
   formatDueDistance,
-  ZjuAuthGate,
   ZjuErrorMessage,
   ZjuMetricCard,
   ZjuStatusPill,
@@ -72,6 +71,11 @@ export default function ZjuTodosPage() {
     return () => window.clearTimeout(timer);
   }, [loadTodos]);
 
+  useEffect(() => {
+    const timer = window.setInterval(() => setReferenceNow(Date.now()), 60000);
+    return () => window.clearInterval(timer);
+  }, []);
+
   const filteredTodos = useMemo(() => {
     const keyword = query.trim().toLowerCase();
     return todos.filter((todo) => {
@@ -89,69 +93,84 @@ export default function ZjuTodosPage() {
   const pintiaCount = todos.filter((todo) => todo.source === "pintia").length;
 
   return (
-    <ZjuAuthGate callback="/tools/ZJU_tools/courses.zju/todos">
-      <ZjuToolShell
-        actions={(
-          <button className="button primary-button" disabled={loading} onClick={loadTodos} type="button">
-            <RefreshCcw size={18} />
-            {loading ? "刷新中" : "刷新待办"}
-          </button>
-        )}
-        lead="汇总学在浙大与 Pintia 待办，按截止时间、来源和关键词快速定位。"
-        title="待办中心"
-      >
-        <ZjuErrorMessage message={error} />
+    <ZjuToolShell
+      actions={
+        <button className="button primary-button" disabled={loading} onClick={loadTodos} type="button">
+          <RefreshCcw size={18} />
+          {loading ? "刷新中" : "刷新待办"}
+        </button>
+      }
+      title="待办中心"
+    >
+      <ZjuErrorMessage message={error} />
 
-        <div className="zju-metric-grid">
-          <ZjuMetricCard detail={loadedAt ? `更新于 ${formatDateTime(loadedAt)}` : "尚未刷新"} label="待办总数" value={todos.length} />
-          <ZjuMetricCard detail="24 小时内截止" label="紧急事项" value={urgentCount} />
-          <ZjuMetricCard detail="需要配置 Pintia Cookie" label="Pintia" value={pintiaCount} />
+      <div className="zju-metric-grid">
+        <ZjuMetricCard
+          detail={loadedAt ? `更新于 ${formatDateTime(loadedAt)}` : "尚未刷新"}
+          label="待办总数"
+          value={todos.length}
+        />
+        <ZjuMetricCard detail="24 小时内截止" label="紧急事项" value={urgentCount} />
+        <ZjuMetricCard label="Pintia" value={pintiaCount} />
+      </div>
+
+      <DashboardCard className="tool-detail-card zju-control-card">
+        <div className="zju-filter-grid">
+          <label className="zju-search-field">
+            <Search size={16} />
+            <input
+              onChange={(event) => setQuery(event.target.value)}
+              aria-label="搜索标题、课程或类型"
+              placeholder="搜索标题、课程或类型"
+              type="search"
+              value={query}
+            />
+          </label>
+          <select
+            className="tool-select"
+            aria-label="待办来源"
+            onChange={(event) => setSource(event.target.value)}
+            value={source}
+          >
+            <option value="all">全部来源</option>
+            <option value="courses.zju">学在浙大</option>
+            <option value="pintia">Pintia</option>
+          </select>
         </div>
+      </DashboardCard>
 
-        <DashboardCard className="tool-detail-card zju-control-card">
-          <div className="zju-filter-grid">
-            <label className="zju-search-field">
-              <Search size={16} />
-              <input
-                onChange={(event) => setQuery(event.target.value)}
-                placeholder="搜索标题、课程或类型"
-                type="search"
-                value={query}
-              />
-            </label>
-            <select className="tool-select" onChange={(event) => setSource(event.target.value)} value={source}>
-              <option value="all">全部来源</option>
-              <option value="courses.zju">学在浙大</option>
-              <option value="pintia">Pintia</option>
-            </select>
-          </div>
-        </DashboardCard>
-
-        <div className="zju-todo-list">
-          {filteredTodos.length === 0 ? (
-            <DashboardCard className="tool-detail-card zju-empty-state">
-              {loading ? "正在读取待办..." : "当前筛选下没有待办。"}
-            </DashboardCard>
-          ) : null}
-          {filteredTodos.map((todo) => (
-            <a className="zju-todo-row" href={todo.url} key={`${todo.source}-${todo.id}`} rel="noreferrer" target="_blank">
-              <div className="zju-todo-main">
-                <div className="zju-todo-title-line">
-                  <strong>{todo.title}</strong>
-                  <ZjuStatusPill tone={dueTone(todo.dueAt, referenceNow)}>{formatDueDistance(todo.dueAt, referenceNow)}</ZjuStatusPill>
-                </div>
-                <p>{todo.courseName}</p>
-                <div className="zju-tag-row">
-                  <span>{todo.source === "pintia" ? "Pintia" : "学在浙大"}</span>
-                  <span>{typeLabel(todo.type)}</span>
-                  <span>{formatDateTime(todo.dueAt)}</span>
-                </div>
+      <div className="zju-todo-list">
+        {filteredTodos.length === 0 ? (
+          <DashboardCard className="tool-detail-card zju-empty-state">
+            {loading ? "正在读取待办..." : query || source !== "all" ? "没有匹配的待办" : "暂无待办"}
+          </DashboardCard>
+        ) : null}
+        {filteredTodos.map((todo) => (
+          <a
+            className="zju-todo-row"
+            href={todo.url}
+            key={`${todo.source}-${todo.id}`}
+            rel="noreferrer"
+            target="_blank"
+          >
+            <div className="zju-todo-main">
+              <div className="zju-todo-title-line">
+                <strong>{todo.title}</strong>
+                <ZjuStatusPill tone={dueTone(todo.dueAt, referenceNow)}>
+                  {formatDueDistance(todo.dueAt, referenceNow)}
+                </ZjuStatusPill>
               </div>
-              <ExternalLink size={18} />
-            </a>
-          ))}
-        </div>
-      </ZjuToolShell>
-    </ZjuAuthGate>
+              <p>{todo.courseName}</p>
+              <div className="zju-tag-row">
+                <span>{todo.source === "pintia" ? "Pintia" : "学在浙大"}</span>
+                <span>{typeLabel(todo.type)}</span>
+                <span>{formatDateTime(todo.dueAt)}</span>
+              </div>
+            </div>
+            <ExternalLink size={18} />
+          </a>
+        ))}
+      </div>
+    </ZjuToolShell>
   );
 }

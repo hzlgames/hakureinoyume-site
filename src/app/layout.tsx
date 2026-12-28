@@ -1,14 +1,15 @@
 import type { Metadata } from "next";
 import "./globals.css";
+import { siteName } from "./site-theme";
 import { SiteHeader } from "./_components/site-header";
 
 export const metadata: Metadata = {
-  title: "博麗の梦",
-  description: "一个记录学习与生活的小站",
+  title: siteName,
+  description: "一个记录学习与生活的小站"
 };
 
 export default function RootLayout({
-  children,
+  children
 }: Readonly<{
   children: React.ReactNode;
 }>) {
@@ -17,7 +18,7 @@ export default function RootLayout({
       <head>
         <script
           dangerouslySetInnerHTML={{
-            __html: `try{document.documentElement.dataset.theme=localStorage.getItem('hakurei-color-mode')==='dark'?'dark':'light'}catch{}`,
+            __html: `try{document.documentElement.dataset.theme=localStorage.getItem('hakurei-color-mode')==='dark'?'dark':'light'}catch{}`
           }}
         />
       </head>

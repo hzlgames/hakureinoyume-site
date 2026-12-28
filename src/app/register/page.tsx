@@ -3,7 +3,7 @@
 import Link from "next/link";
 import type { FormEvent } from "react";
 import { useState } from "react";
-import { UserPlus } from "lucide-react";
+import { PasswordInput } from "../_components/auth/password-input";
 import { AuthShell } from "../_components/auth/auth-shell";
 import { signUp } from "../../lib/auth-client";
 
@@ -21,14 +21,19 @@ export default function RegisterPage() {
     setNotice("");
     setError("");
 
-    const result = await signUp.email({
-      name: name.trim(),
-      email: email.trim().toLowerCase(),
-      password,
-      callbackURL: "/"
-    });
-
+    const result = await signUp
+      .email({
+        name: name.trim(),
+        email: email.trim().toLowerCase(),
+        password,
+        callbackURL: "/"
+      })
+      .catch(() => null);
     setSubmitting(false);
+    if (!result) {
+      setError("连接失败，请稍后重试。");
+      return;
+    }
 
     if (result.error) {
       setError(result.error.message || "注册失败，请稍后重试。");
@@ -39,8 +44,17 @@ export default function RegisterPage() {
     setNotice("账号已创建。请查看邮箱并完成验证后再登录。");
   }
 
+  if (notice)
+    return (
+      <AuthShell title="验证邮箱" subtitle={notice}>
+        <Link className="button primary-button auth-submit" href="/login">
+          前往登录
+        </Link>
+      </AuthShell>
+    );
+
   return (
-    <AuthShell eyebrow="Register" title="创建账号" subtitle="注册后需要完成邮箱验证">
+    <AuthShell title="创建账号" subtitle="注册后需要完成邮箱验证">
       <form className="auth-card" onSubmit={handleRegister}>
         <label>
           <span>昵称</span>
@@ -63,27 +77,18 @@ export default function RegisterPage() {
             value={email}
           />
         </label>
-        <label>
-          <span>密码</span>
-          <input
-            autoComplete="new-password"
-            maxLength={128}
-            minLength={8}
-            onChange={(event) => setPassword(event.target.value)}
-            required
-            type="password"
-            value={password}
-          />
-        </label>
+        <PasswordInput label="密码" value={password} onChange={setPassword} creating />
         <button className="button primary-button auth-submit" disabled={submitting} type="submit">
-          <UserPlus size={18} />
           {submitting ? "创建中" : "创建账号"}
         </button>
         <div className="auth-inline-actions">
           <Link href="/login">已有账号，去登录</Link>
         </div>
-        {error ? <p className="auth-message error">{error}</p> : null}
-        {notice ? <p className="auth-message success">{notice}</p> : null}
+        {error ? (
+          <p role="alert" className="auth-message error">
+            {error}
+          </p>
+        ) : null}
       </form>
     </AuthShell>
   );

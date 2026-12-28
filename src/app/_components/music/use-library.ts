@@ -154,17 +154,19 @@ export function useMusicLibrary(account: AccountState, handleNeteaseExpiry: (err
       if (nextType === "albums") {
         const data = await fetchJson<{ albums: MusicAlbum[] }>(`/api/music/search?keywords=${encodeURIComponent(keyword)}&type=album&limit=16&t=${Date.now()}`, { signal: controller.signal });
         if (requestId !== searchRequest.current) return;
+        if (!Array.isArray(data.albums)) throw new Error("专辑数据暂不可用");
         setAlbumResults(data.albums);
         setSelectedAlbum(null);
         setAlbumTracks([]);
-        setMessage(data.albums.length > 0 ? "专辑搜索结果已更新。" : "没有找到可展示的专辑。");
+        setMessage("");
         return;
       }
 
       const data = await fetchJson<{ songs: MusicSong[] }>(`/api/music/search?keywords=${encodeURIComponent(keyword)}&type=song&limit=24&t=${Date.now()}`, { signal: controller.signal });
       if (requestId !== searchRequest.current) return;
+      if (!Array.isArray(data.songs)) throw new Error("歌曲数据暂不可用");
       setSearchResults(data.songs);
-      setMessage(data.songs.length > 0 ? "搜索结果已更新。" : "没有找到可展示的歌曲。");
+      setMessage("");
     } catch (error) {
       if (requestId !== searchRequest.current || controller.signal.aborted) return;
       if (!handleNeteaseExpiry(error)) setMessage(errorMessage(error, "搜索失败。"));

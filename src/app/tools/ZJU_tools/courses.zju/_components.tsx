@@ -1,11 +1,8 @@
 "use client";
 
-import Link from "next/link";
-import type { ReactNode } from "react";
-import { useEffect, useState } from "react";
-import { ArrowLeft, GraduationCap, KeyRound } from "lucide-react";
+import { useState, type ReactNode } from "react";
 import { DashboardCard } from "../../../_components/ui";
-import { useSession } from "../../../../lib/auth-client";
+import { ToolHeading } from "../../_components";
 
 export type Course = {
   code: string;
@@ -26,14 +23,6 @@ export type Job = {
   output: unknown;
   status: string;
   tool: string;
-};
-
-type AccountPayload = {
-  account: {
-    isValid: boolean;
-    lastValidatedAt: string | null;
-    username: string;
-  } | null;
 };
 
 export function formatDateTime(value: string | null) {
@@ -65,10 +54,11 @@ export function formatDueDistance(value: string | null, baseTime: number) {
   const hour = 60 * 60 * 1000;
   const minute = 60 * 1000;
   const prefix = delta >= 0 ? "剩余" : "已过";
+  if (abs < minute) return delta >= 0 ? "即将截止" : "刚刚截止";
 
-  if (abs >= day) return `${prefix} ${Math.ceil(abs / day)} 天`;
-  if (abs >= hour) return `${prefix} ${Math.ceil(abs / hour)} 小时`;
-  return `${prefix} ${Math.max(1, Math.ceil(abs / minute))} 分钟`;
+  if (abs >= day) return `${prefix} ${Math.floor(abs / day)} 天`;
+  if (abs >= hour) return `${prefix} ${Math.floor(abs / hour)} 小时`;
+  return `${prefix} ${Math.max(1, Math.floor(abs / minute))} 分钟`;
 }
 
 export function formatSize(size: number) {
@@ -84,10 +74,12 @@ export function outputFiles(output: unknown): Array<{ name: string; size: number
   if (!Array.isArray(files)) return [];
 
   return files.filter((item): item is { name: string; size: number } => {
-    return typeof item === "object"
-      && item !== null
-      && typeof (item as { name?: unknown }).name === "string"
-      && typeof (item as { size?: unknown }).size === "number";
+    return (
+      typeof item === "object" &&
+      item !== null &&
+      typeof (item as { name?: unknown }).name === "string" &&
+      typeof (item as { size?: unknown }).size === "number"
+    );
   });
 }
 
@@ -109,145 +101,26 @@ export function toolStatusTone(status: string) {
   return "ok";
 }
 
-export function ZjuAuthGate({
-  callback,
-  children
-}: {
-  callback: string;
-  children: ReactNode;
-}) {
-  const { data: session, isPending } = useSession();
-  const userId = session?.user?.id ?? "";
-  const [accountState, setAccountState] = useState({
-    checked: false,
-    error: "",
-    isValid: false,
-    userId: ""
-  });
-  const accountChecked = accountState.checked && accountState.userId === userId;
-  const hasValidAccount = accountChecked && accountState.isValid;
-  const accountError = accountChecked ? accountState.error : "";
-
-  useEffect(() => {
-    if (!userId) return;
-
-    let cancelled = false;
-
-    fetch("/api/zju/account")
-      .then((response) => response.json())
-      .then((payload: AccountPayload) => {
-        if (cancelled) return;
-        setAccountState({
-          checked: true,
-          error: "",
-          isValid: Boolean(payload.account?.isValid),
-          userId
-        });
-      })
-      .catch(() => {
-        if (!cancelled) {
-          setAccountState({
-            checked: true,
-            error: "读取 ZJU 账号状态失败。",
-            isValid: false,
-            userId
-          });
-        }
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [userId]);
-
-  if (isPending || (userId && !accountChecked)) {
-    return (
-      <section className="page-shell tools-page">
-        <DashboardCard className="tool-detail-card">加载中...</DashboardCard>
-      </section>
-    );
-  }
-
-  if (!session?.user) {
-    return (
-      <section className="page-shell tools-page">
-        <DashboardCard className="tool-detail-card zju-auth-card">
-          <p className="eyebrow">学在浙大</p>
-          <h1>请先登录</h1>
-          <p className="lead">登录本站账号后，才能读取 ZJU 凭据并使用学在浙大工具。</p>
-          <Link className="button primary-button tool-inline-button" href={`/login?callback=${encodeURIComponent(callback)}`}>
-            <KeyRound size={18} />
-            登录
-          </Link>
-        </DashboardCard>
-      </section>
-    );
-  }
-
-  if (!hasValidAccount) {
-    return (
-      <section className="page-shell tools-page">
-        <DashboardCard className="tool-detail-card zju-auth-card">
-          <p className="eyebrow">学在浙大</p>
-          <h1>请先验证 ZJU 账号</h1>
-          <p className="lead">{accountError || "保存并验证学号密码后，才能打开具体工具页面。"}</p>
-          <Link className="button primary-button tool-inline-button" href="/tools/ZJU_tools">
-            <KeyRound size={18} />
-            前往验证
-          </Link>
-        </DashboardCard>
-      </section>
-    );
-  }
-
-  return children;
-}
-
 export function ZjuToolShell({
   actions,
-  backHref = "/tools/ZJU_tools/courses.zju",
-  backLabel = "课程助手",
   children,
-  eyebrow = "学在浙大",
-  lead,
+  parent = "courses",
   title
 }: {
   actions?: ReactNode;
-  backHref?: string;
-  backLabel?: string;
   children: ReactNode;
-  eyebrow?: string;
-  lead: string;
+  parent?: "courses" | "zju";
   title: string;
 }) {
   return (
-    <section className="page-shell tools-page zju-tool-page">
-      <div className="zju-tool-heading">
-        <div>
-          <Link className="zju-back-link" href={backHref}>
-            <ArrowLeft size={16} />
-            {backLabel}
-          </Link>
-          <p className="eyebrow">{eyebrow}</p>
-          <h1>{title}</h1>
-          <p className="lead">{lead}</p>
-        </div>
-        {actions ? <div className="zju-heading-actions">{actions}</div> : null}
-      </div>
+    <main className="page-shell tools-page zju-tool-page">
+      <ToolHeading title={title} parent={parent} actions={actions} />
       {children}
-    </section>
+    </main>
   );
 }
 
-export function ZjuMetricCard({
-  label,
-  value,
-  detail
-}: {
-  detail?: ReactNode;
-  label: string;
-  value: ReactNode;
-}) {
+export function ZjuMetricCard({ label, value, detail }: { detail?: ReactNode; label: string; value: ReactNode }) {
   return (
     <DashboardCard className="zju-metric-card">
       <span>{label}</span>
@@ -269,74 +142,154 @@ export function ZjuStatusPill({
 
 export function ZjuErrorMessage({ message }: { message: string }) {
   if (!message) return null;
-  return <p className="auth-message error zju-page-message">{message}</p>;
+  return (
+    <p role="alert" className="auth-message error zju-page-message">
+      {message}
+    </p>
+  );
 }
+
+type CourseOption = { id: number | string; name: string; teacher?: string; code?: string };
 
 export function CoursePicker({
   courses,
   disabled,
   onRefresh,
   onSelect,
-  selectedCourseId
+  selectedCourseId,
+  children,
+  allowManual = true
 }: {
-  courses: Course[];
+  courses: CourseOption[];
   disabled?: boolean;
-  onRefresh: () => void;
+  onRefresh: () => Promise<Pick<CourseOption, "id">[] | undefined>;
   onSelect: (courseId: string) => void;
   selectedCourseId: string;
+  children: ReactNode;
+  allowManual?: boolean;
 }) {
-  const selectedCourse = courses.find((course) => String(course.id) === selectedCourseId) ?? null;
-
+  const [filter, setFilter] = useState("");
+  const [manual, setManual] = useState(false);
+  const keyword = filter.trim().toLowerCase();
+  const selected = courses.find((c) => String(c.id) === selectedCourseId);
+  const matches = courses.filter((c) => [c.name, c.teacher, c.code, c.id].join(" ").toLowerCase().includes(keyword));
+  const display = matches.some((c) => String(c.id) === selectedCourseId);
+  async function refresh() {
+    const updated = await onRefresh();
+    if (!updated) return;
+    setFilter("");
+    if (!manual && selectedCourseId && !updated.some((c) => String(c.id) === selectedCourseId)) {
+      onSelect(String(updated[0]?.id ?? ""));
+    }
+  }
   return (
     <DashboardCard className="tool-detail-card zju-course-selector">
       <div className="zju-card-heading">
-        <div className="card-title">
-          <GraduationCap size={18} />
-          选择课程
-        </div>
-        <button className="button secondary-button compact-button" disabled={disabled} onClick={onRefresh} type="button">
+        <h2>选择课程</h2>
+        <button className="button secondary-button compact-button" disabled={disabled} onClick={refresh} type="button">
           刷新课程
         </button>
       </div>
-      <select
-        className="tool-select"
-        disabled={disabled || courses.length === 0}
-        onChange={(event) => onSelect(event.target.value)}
-        value={selectedCourseId}
-      >
-        {courses.length === 0 ? <option value="">暂无课程</option> : null}
-        {courses.map((course) => (
-          <option key={course.id} value={course.id}>
-            {course.name}
-          </option>
-        ))}
-      </select>
-      <label className="tool-form"><span>或手动输入课程 ID</span><input aria-label="手动输入课程 ID" value={selectedCourseId} onChange={(event) => onSelect(event.target.value.trim())} disabled={disabled} /></label>
-      {selectedCourse ? (
-        <dl className="zju-course-facts">
-          <div>
-            <dt>课程代码</dt>
-            <dd>{selectedCourse.code || "未提供"}</dd>
-          </div>
-          <div>
-            <dt>教师</dt>
-            <dd>{selectedCourse.instructors.join(" / ") || "未提供"}</dd>
-          </div>
-          <div>
-            <dt>状态</dt>
-            <dd>{selectedCourse.status || "未知"}</dd>
-          </div>
-        </dl>
-      ) : (
-        <p className="tool-empty">请先在 ZJU 工具合集页保存账号，然后刷新课程。</p>
-      )}
+      <div className="tool-form">
+        {manual ? (
+          <label>
+            课程 ID
+            <input
+              aria-label="手动输入课程 ID"
+              inputMode="numeric"
+              value={selectedCourseId}
+              onChange={(event) => {
+                const value = event.target.value.trim();
+                if (/^\d{0,30}$/.test(value)) onSelect(value);
+              }}
+              disabled={disabled}
+            />
+          </label>
+        ) : (
+          <>
+            {(courses.length > 6 || filter) && (
+              <input
+                type="search"
+                aria-label="搜索课程"
+                disabled={disabled}
+                placeholder="搜索课程或编号"
+                value={filter}
+                onChange={(event) => {
+                  const value = event.target.value;
+                  setFilter(value);
+                  if (value.trim() && selectedCourseId) onSelect("");
+                }}
+              />
+            )}
+            <select
+              className="tool-select"
+              aria-label="选择课程"
+              disabled={disabled || !matches.length}
+              onChange={(e) => onSelect(e.target.value)}
+              value={display ? selectedCourseId : ""}
+            >
+              {!display && (
+                <option value="" disabled>
+                  {courses.length ? (matches.length ? "请选择课程" : "无匹配课程") : disabled ? "读取中…" : "暂无课程"}
+                </option>
+              )}
+              {matches.map((course) => (
+                <option key={course.id} value={course.id}>
+                  {course.name}
+                  {course.teacher ? " · " + course.teacher : ""} · {course.id}
+                </option>
+              ))}
+            </select>
+          </>
+        )}
+        {selected && (selected.teacher || selected.code) && (
+          <p className="course-summary">{[selected.teacher, selected.code].filter(Boolean).join(" · ")}</p>
+        )}
+        {allowManual && (
+          <button
+            type="button"
+            className="subtle-action"
+            disabled={disabled}
+            onClick={() => {
+              setManual(!manual);
+              setFilter("");
+              if (manual && !selected) onSelect(String(courses[0]?.id ?? ""));
+            }}
+          >
+            {manual ? "从列表选择" : "手动输入课程 ID"}
+          </button>
+        )}
+        {children}
+      </div>
     </DashboardCard>
   );
 }
 
+export function JobLog({ job }: { job: Job }) {
+  const active = job.status === "queued" || job.status === "running";
+  const latest = job.logs?.trim().split("\n").pop();
+  return (
+    <>
+      {job.error && <p className="zju-job-error">{job.error}</p>}
+      {active && !job.error && <p className="job-progress">{latest || "等待开始…"}</p>}
+      {job.logs && (
+        <details className="tool-options">
+          <summary>任务日志</summary>
+          <pre>{job.logs}</pre>
+        </details>
+      )}
+    </>
+  );
+}
+
 export async function fetchJson<T>(url: string, init?: RequestInit): Promise<T> {
-  const response = await fetch(url, init);
-  const payload = await response.json() as T & { message?: string };
+  const response = await fetch(url, init).catch((error) => {
+    if (init?.signal?.aborted) throw error;
+    throw new Error("连接失败，请检查网络后重试。");
+  });
+  const payload = (await response.json().catch(() => {
+    throw new Error("服务暂不可用，请稍后重试。");
+  })) as T & { message?: string };
   if (!response.ok) {
     throw new Error(payload.message ?? "请求失败。");
   }
@@ -347,8 +300,19 @@ export function ZjuDownloads({ job }: { job: Job }) {
   const files = outputFiles(job.output);
   if (job.filesExpired) return <p className="tool-account-meta">文件已到期清理，需要时请重新创建下载任务。</p>;
   if (!files.length) return null;
-  return <div>
-    <p className="tool-account-meta">{job.persistentFiles ? "共享字幕长期保存；PPT / Markdown 压缩包保留两天，到期可复用字幕重新打包。未完成的转录可下载已识别字幕。" : "文件最多保留两天，请尽快下载。"}{job.expiresAt ? `到期时间：${formatFullDateTime(job.expiresAt)}` : ""}</p>
-    <div className="zju-file-links">{files.map((file) => <a href={`/api/zju/jobs/${job.id}/files/${encodeURIComponent(file.name)}`} key={file.name}>{file.name} · {formatSize(file.size)}</a>)}</div>
-  </div>;
+  return (
+    <div>
+      <p className="tool-account-meta">
+        {job.persistentFiles ? "共享字幕长期保存，压缩包保留两天。" : "文件保留两天。"}
+        {job.expiresAt ? `到期 ${formatFullDateTime(job.expiresAt)}` : ""}
+      </p>
+      <div className="zju-file-links">
+        {files.map((file) => (
+          <a href={`/api/zju/jobs/${job.id}/files/${encodeURIComponent(file.name)}`} key={file.name}>
+            {file.name} · {formatSize(file.size)}
+          </a>
+        ))}
+      </div>
+    </div>
+  );
 }

@@ -1,16 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { BookMarked, CheckCircle2, Library, RefreshCcw, RotateCw } from "lucide-react";
+import { CheckCircle2, Library, RefreshCcw, RotateCw } from "lucide-react";
 import { DashboardCard } from "../../../_components/ui";
-import {
-  fetchJson,
-  ZjuAuthGate,
-  ZjuErrorMessage,
-  ZjuMetricCard,
-  ZjuStatusPill,
-  ZjuToolShell
-} from "../courses.zju/_components";
+import { fetchJson, ZjuErrorMessage, ZjuMetricCard, ZjuStatusPill, ZjuToolShell } from "../courses.zju/_components";
 
 type Loan = {
   author: string;
@@ -108,91 +101,99 @@ export default function ZjuLibraryPage() {
   const allRenewableSelected = renewable.length > 0 && renewable.every((loan) => selected.has(loan.barcode));
 
   return (
-    <ZjuAuthGate callback="/tools/ZJU_tools/lib.zju">
-      <ZjuToolShell
-        actions={(
-          <button className="button primary-button" disabled={loading} onClick={loadLoans} type="button">
-            <RefreshCcw size={18} />
-            {loading ? "刷新中" : "刷新借阅"}
-          </button>
-        )}
-        backHref="/tools/ZJU_tools"
-        backLabel="ZJU 工具"
-        eyebrow="图书馆"
-        lead="查询当前借阅图书与到期情况，挑选可续借的图书一键续借。"
-        title="借阅续借"
-      >
-        <ZjuErrorMessage message={error} />
+    <ZjuToolShell
+      actions={
+        <button className="button primary-button" disabled={loading || renewing} onClick={loadLoans} type="button">
+          <RefreshCcw size={18} />
+          {loading ? "刷新中" : "刷新借阅"}
+        </button>
+      }
+      parent="zju"
+      title="借阅续借"
+    >
+      <ZjuErrorMessage message={error} />
 
-        <div className="zju-metric-grid">
-          <ZjuMetricCard detail={loadedAt ? "已读取借阅信息" : "尚未刷新"} label="在借图书" value={loans.length} />
-          <ZjuMetricCard detail="符合续借条件" label="可续借" value={renewable.length} />
-          <ZjuMetricCard detail="请尽快归还或续借" label="已逾期" value={overdueCount} />
+      <div className="zju-metric-grid">
+        <ZjuMetricCard detail={loadedAt ? "已读取借阅信息" : "尚未刷新"} label="在借图书" value={loans.length} />
+        <ZjuMetricCard label="可续借" value={renewable.length} />
+        <ZjuMetricCard label="已逾期" value={overdueCount} />
+      </div>
+
+      <DashboardCard className="tool-detail-card">
+        <div className="zju-card-heading">
+          <div className="card-title">
+            <Library size={18} />
+            借阅清单
+          </div>
+          <div className="tool-action-row">
+            <button
+              className="button secondary-button compact-button"
+              disabled={renewing || loading || renewable.length === 0}
+              onClick={() => toggleAll(!allRenewableSelected)}
+              type="button"
+            >
+              {allRenewableSelected ? "取消全选" : "全选可续借"}
+            </button>
+            <button
+              className="button primary-button compact-button"
+              disabled={loading || renewing || selected.size === 0}
+              onClick={() => renew([...selected])}
+              type="button"
+            >
+              <RotateCw size={15} />
+              {renewing ? "续借中" : `续借选中 ${selected.size || ""}`.trim()}
+            </button>
+          </div>
         </div>
 
-        <DashboardCard className="tool-detail-card">
-          <div className="zju-card-heading">
-            <div className="card-title">
-              <Library size={18} />
-              借阅清单
-            </div>
-            <div className="tool-action-row">
-              <button className="button secondary-button compact-button" disabled={renewable.length === 0} onClick={() => toggleAll(!allRenewableSelected)} type="button">
-                {allRenewableSelected ? "取消全选" : "全选可续借"}
-              </button>
-              <button className="button primary-button compact-button" disabled={renewing || selected.size === 0} onClick={() => renew([...selected])} type="button">
-                <RotateCw size={15} />
-                {renewing ? "续借中" : `续借选中 ${selected.size || ""}`.trim()}
-              </button>
-            </div>
-          </div>
+        {notice ? (
+          <p className="auth-message success zju-page-message" role="status">
+            {notice}
+          </p>
+        ) : null}
 
-          {notice ? <p className="auth-message success zju-page-message">{notice}</p> : null}
-
-          <div className="zju-material-list">
-            {loans.length === 0 ? <p className="tool-empty">{loading ? "正在读取借阅信息..." : "当前没有在借图书。"}</p> : null}
-            {loans.map((loan, index) => {
-              const meta = statusMeta[loan.status];
-              const checked = selected.has(loan.barcode);
-              return (
-                <label
-                  className={`zju-activity-row ${loan.renewable ? "" : "is-locked"} ${checked ? "is-selected" : ""}`}
-                  key={loan.barcode || index}
-                  style={{ animationDelay: `${Math.min(index * 28, 320)}ms` }}
-                >
-                  <input
-                    checked={checked}
-                    disabled={!loan.renewable}
-                    onChange={(event) => toggle(loan.barcode, event.target.checked)}
-                    type="checkbox"
-                  />
-                  <span className="zju-activity-icon">
-                    <BookMarked size={18} />
-                  </span>
-                  <div className="zju-activity-body">
-                    <strong>{loan.title}</strong>
-                    <div className="zju-tag-row">
-                      {loan.author ? <span>{loan.author}</span> : null}
-                      <span>借出 {loan.loanDate || "—"}</span>
-                      <span>应还 {loan.dueDate || "—"}</span>
-                    </div>
+        <div className="zju-material-list">
+          {loans.length === 0 ? (
+            <p className="tool-empty">{loading ? "正在读取借阅信息..." : "当前没有在借图书。"}</p>
+          ) : null}
+          {loans.map((loan, index) => {
+            const meta = statusMeta[loan.status];
+            const checked = selected.has(loan.barcode);
+            return (
+              <label
+                className={`zju-activity-row ${loan.renewable ? "" : "is-locked"} ${checked ? "is-selected" : ""}`}
+                key={loan.barcode || index}
+                style={{ animationDelay: `${Math.min(index * 28, 320)}ms` }}
+              >
+                <input
+                  checked={checked}
+                  disabled={!loan.renewable || renewing || loading}
+                  onChange={(event) => toggle(loan.barcode, event.target.checked)}
+                  type="checkbox"
+                />
+                <div className="zju-activity-body">
+                  <strong>{loan.title}</strong>
+                  <div className="zju-tag-row">
+                    {loan.author ? <span>{loan.author}</span> : null}
+                    <span>借出 {loan.loanDate || "—"}</span>
+                    <span>应还 {loan.dueDate || "—"}</span>
                   </div>
-                  <div className="zju-loan-side">
-                    <ZjuStatusPill tone={meta.tone}>{meta.label}</ZjuStatusPill>
-                    <span className="zju-loan-remaining">{remainingLabel(loan.remainingDays)}</span>
-                    {loan.renewable ? (
-                      <span className="zju-loan-renewable">
-                        <CheckCircle2 size={13} />
-                        可续借
-                      </span>
-                    ) : null}
-                  </div>
-                </label>
-              );
-            })}
-          </div>
-        </DashboardCard>
-      </ZjuToolShell>
-    </ZjuAuthGate>
+                </div>
+                <div className="zju-loan-side">
+                  <ZjuStatusPill tone={meta.tone}>{meta.label}</ZjuStatusPill>
+                  <span className="zju-loan-remaining">{remainingLabel(loan.remainingDays)}</span>
+                  {loan.renewable ? (
+                    <span className="zju-loan-renewable">
+                      <CheckCircle2 size={13} />
+                      可续借
+                    </span>
+                  ) : null}
+                </div>
+              </label>
+            );
+          })}
+        </div>
+      </DashboardCard>
+    </ZjuToolShell>
   );
 }

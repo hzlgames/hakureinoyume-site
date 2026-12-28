@@ -76,12 +76,12 @@ export default function LiveSubtitles({ lesson, video, playback, classroom }: { 
     </div>
     {enabled ? <>
       {error ? <p className="auth-message error" role="alert">{error}</p> : null}
-      <p className="tool-account-meta">{lesson.status !== "1" ? "显示已保存的直播转写记录，时间从首次记录算起" : synchronized ? "字幕跟随播放进度；切换画面共享教室音源" : "当前显示实时转写，可能与画面有时间差；切换画面共享教室音源"}。字幕保存 7 天。</p>
+      <p className="tool-account-meta">{lesson.status !== "1" ? "历史字幕 · 从首次记录起计时" : synchronized ? "字幕跟随播放进度" : "实时字幕可能与画面有时差"} · 保留 7 天</p>
       {synchronized ? <label className="zju-subtitle-offset">字幕时间调整（秒）<input type="number" min="-30" max="30" step="0.5" value={offset} onChange={e => setOffset(Math.max(-30, Math.min(30, Number(e.target.value) || 0)))} /></label> : null}
       {!text && snapshot?.status === "running" ? <p className="tool-account-meta">等待当前播放位置的字幕…</p> : null}
       {snapshot?.error ? <p className="tool-account-meta">{snapshot.error}</p> : null}
       <details className="zju-subtitle-history"><summary>查看已保存字幕（{cues.length} 句）</summary>
-        <div className="zju-subtitle-transcript">{cues.length ? cues.map(c => <p key={c.id}><time>{`${Math.floor(c.startMs / 60000)}:${String(Math.floor(c.startMs / 1000) % 60).padStart(2, "0")}`}</time>{c.text}</p>) : <p className="tool-empty">尚无已确定字幕；从首次开启时开始记录。</p>}</div>
+        <div className="zju-subtitle-transcript">{cues.length ? cues.map(c => <p key={c.id}><time>{`${Math.floor(c.startMs / 60000)}:${String(Math.floor(c.startMs / 1000) % 60).padStart(2, "0")}`}</time>{c.text}</p>) : <p className="tool-empty">尚无已保存字幕。</p>}</div>
         {snapshot ? <p className="tool-account-meta">保存至 {new Date(snapshot.expiresAt).toLocaleString("zh-CN", { timeZone: "Asia/Shanghai" })}</p> : null}
       </details>
     </> : null}

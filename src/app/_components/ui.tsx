@@ -36,10 +36,10 @@ type CardHeaderProps = {
 export function CardHeader({ action, icon, title }: CardHeaderProps) {
   return (
     <div className="card-header">
-      <div className="card-title">
+      <h2 className="card-title">
         {icon}
         {title}
-      </div>
+      </h2>
       {action}
     </div>
   );

@@ -3,15 +3,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 type PetState =
-  | "idle"
-  | "running-right"
-  | "running-left"
-  | "waving"
-  | "jumping"
-  | "failed"
-  | "waiting"
-  | "running"
-  | "review";
+  "idle" | "running-right" | "running-left" | "waving" | "jumping" | "failed" | "waiting" | "running" | "review";
 
 type MascotMessage = {
   title: string;
@@ -37,8 +29,8 @@ type DragStart = {
 };
 
 const DEFAULT_MESSAGE: MascotMessage = {
-  title: "需要帮忙吗？",
-  body: "今天也要加油哦！✨"
+  title: "欢迎回来",
+  body: "今天也要加油哦！"
 };
 
 const STATE_MESSAGES: Record<PetState, MascotMessage> = {
@@ -99,8 +91,6 @@ export function InteractiveMascot({
   const [message, setMessage] = useState<MascotMessage>(initialMessage);
   const [isDragging, setIsDragging] = useState(false);
   const [dragOffset, setDragOffset] = useState<DragOffset>({ x: 0, y: 0 });
-  const [isFloatingReady, setIsFloatingReady] = useState(false);
-  const widgetRef = useRef<HTMLDivElement | null>(null);
   const floatingRef = useRef<HTMLDivElement | null>(null);
   const dragOffsetRef = useRef<DragOffset>({ x: 0, y: 0 });
   const dragStart = useRef<DragStart | null>(null);
@@ -110,7 +100,6 @@ export function InteractiveMascot({
   const waitingTimer = useRef<number | null>(null);
   const transientTimer = useRef<number | null>(null);
   const dragSettleTimer = useRef<number | null>(null);
-  const viewportClampFrame = useRef<number | null>(null);
   const reducedMotion = usePrefersReducedMotion();
 
   const animation = ANIMATIONS[petState];
@@ -143,51 +132,19 @@ export function InteractiveMascot({
     };
   }, []);
 
-  const updateDragOffset = useCallback((offset: DragOffset) => {
-    const nextOffset = constrainDragOffset(offset);
+  const updateDragOffset = useCallback(
+    (offset: DragOffset) => {
+      const nextOffset = constrainDragOffset(offset);
 
-    if (dragOffsetRef.current.x === nextOffset.x && dragOffsetRef.current.y === nextOffset.y) {
-      return;
-    }
+      if (dragOffsetRef.current.x === nextOffset.x && dragOffsetRef.current.y === nextOffset.y) {
+        return;
+      }
 
-    dragOffsetRef.current = nextOffset;
-    setDragOffset(nextOffset);
-  }, [constrainDragOffset]);
-
-  const keepMascotInViewport = useCallback(() => {
-    if (!floatingRef.current) {
-      return;
-    }
-
-    updateDragOffset(dragOffsetRef.current);
-  }, [updateDragOffset]);
-
-  const initializeMascotPosition = useCallback(() => {
-    if (!widgetRef.current || !floatingRef.current) {
-      return;
-    }
-
-    const anchorRect = widgetRef.current.getBoundingClientRect();
-    const nextOffset = constrainDragOffset({
-      x: anchorRect.left,
-      y: anchorRect.top
-    });
-
-    dragOffsetRef.current = nextOffset;
-    setDragOffset(nextOffset);
-    setIsFloatingReady(true);
-  }, [constrainDragOffset]);
-
-  const scheduleKeepMascotInViewport = useCallback(() => {
-    if (viewportClampFrame.current) {
-      return;
-    }
-
-    viewportClampFrame.current = window.requestAnimationFrame(() => {
-      viewportClampFrame.current = null;
-      keepMascotInViewport();
-    });
-  }, [keepMascotInViewport]);
+      dragOffsetRef.current = nextOffset;
+      setDragOffset(nextOffset);
+    },
+    [constrainDragOffset]
+  );
 
   const setVisualState = useCallback((nextState: PetState, nextMessage = STATE_MESSAGES[nextState]) => {
     if (activeState.current !== nextState) {
@@ -209,21 +166,24 @@ export function InteractiveMascot({
     }, WAITING_AFTER_MS);
   }, [setVisualState]);
 
-  const showState = useCallback((nextState: PetState, transient = false) => {
-    if (transientTimer.current) {
-      window.clearTimeout(transientTimer.current);
-    }
+  const showState = useCallback(
+    (nextState: PetState, transient = false) => {
+      if (transientTimer.current) {
+        window.clearTimeout(transientTimer.current);
+      }
 
-    setVisualState(nextState);
-    resetWaitingTimer();
+      setVisualState(nextState);
+      resetWaitingTimer();
 
-    if (transient) {
-      const duration = ANIMATIONS[nextState].durations.reduce((sum, current) => sum + current, 0);
-      transientTimer.current = window.setTimeout(() => {
-        setVisualState("idle", initialMessage);
-      }, duration);
-    }
-  }, [initialMessage, resetWaitingTimer, setVisualState]);
+      if (transient) {
+        const duration = ANIMATIONS[nextState].durations.reduce((sum, current) => sum + current, 0);
+        transientTimer.current = window.setTimeout(() => {
+          setVisualState("idle", initialMessage);
+        }, duration);
+      }
+    },
+    [initialMessage, resetWaitingTimer, setVisualState]
+  );
 
   const clearDragSettleTimer = useCallback(() => {
     if (dragSettleTimer.current) {
@@ -260,24 +220,15 @@ export function InteractiveMascot({
   }, [clearDragSettleTimer, resetWaitingTimer]);
 
   useEffect(() => {
-    initializeMascotPosition();
-    scheduleKeepMascotInViewport();
-
-    window.addEventListener("resize", scheduleKeepMascotInViewport);
-    window.addEventListener("focus", scheduleKeepMascotInViewport);
-    window.addEventListener("scroll", scheduleKeepMascotInViewport, { passive: true });
-
-    return () => {
-      window.removeEventListener("resize", scheduleKeepMascotInViewport);
-      window.removeEventListener("focus", scheduleKeepMascotInViewport);
-      window.removeEventListener("scroll", scheduleKeepMascotInViewport);
-
-      if (viewportClampFrame.current) {
-        window.cancelAnimationFrame(viewportClampFrame.current);
-        viewportClampFrame.current = null;
-      }
+    // After a layout change return the draggable sprite to its place in the hero.
+    const resetPosition = () => {
+      if (dragOffsetRef.current.x === 0 && dragOffsetRef.current.y === 0) return;
+      dragOffsetRef.current = { x: 0, y: 0 };
+      setDragOffset(dragOffsetRef.current);
     };
-  }, [initializeMascotPosition, scheduleKeepMascotInViewport]);
+    window.addEventListener("resize", resetPosition);
+    return () => window.removeEventListener("resize", resetPosition);
+  }, []);
 
   useEffect(() => {
     if (reducedMotion) {
@@ -400,33 +351,30 @@ export function InteractiveMascot({
   };
 
   return (
-    <div
-      ref={widgetRef}
-      className={["mascot-widget", className].filter(Boolean).join(" ")}
-    >
+    <div className={["mascot-widget", className].filter(Boolean).join(" ")}>
       <div
         ref={floatingRef}
-        className={["mascot-floating", isDragging ? "is-dragging" : "", isFloatingReady ? "is-ready" : ""].filter(Boolean).join(" ")}
-      style={widgetStyle}
-    >
-      <button
-        type="button"
-        className="mascot-sprite-button"
-        aria-label="灵梦小宠物"
-        onClick={handleClick}
-        onFocus={handleHover}
-        onMouseEnter={handleHover}
-        onPointerDown={handlePointerDown}
-        onPointerMove={handlePointerMove}
-        onPointerUp={handlePointerEnd}
-        onPointerCancel={handlePointerEnd}
+        className={["mascot-floating", isDragging ? "is-dragging" : ""].filter(Boolean).join(" ")}
+        style={widgetStyle}
       >
-        <span className="mascot-sprite" style={spriteStyle} aria-hidden="true" />
-      </button>
-      <div className="mascot-bubble" aria-live="polite">
-        <p>{message.title}</p>
-        <p>{message.body}</p>
-      </div>
+        <button
+          type="button"
+          className="mascot-sprite-button"
+          aria-label="灵梦小宠物"
+          onClick={handleClick}
+          onFocus={handleHover}
+          onMouseEnter={handleHover}
+          onPointerDown={handlePointerDown}
+          onPointerMove={handlePointerMove}
+          onPointerUp={handlePointerEnd}
+          onPointerCancel={handlePointerEnd}
+        >
+          <span className="mascot-sprite" style={spriteStyle} aria-hidden="true" />
+        </button>
+        <div className="mascot-bubble" aria-live="polite">
+          <p>{message.title}</p>
+          <p>{message.body}</p>
+        </div>
       </div>
     </div>
   );

@@ -1,4 +1,4 @@
-import { mkdir, stat, unlink, writeFile } from "fs/promises";
+import { mkdir, readFile, stat, unlink, writeFile } from "fs/promises";
 import path from "path";
 import { NextResponse } from "next/server";
 import { auditAdminAction, requireAdmin } from "../../../lib/admin";
@@ -8,7 +8,7 @@ export const dynamic = "force-dynamic";
 
 const backgroundDirectory = path.join(process.cwd(), "public", "backgrounds");
 const backgroundFile = path.join(backgroundDirectory, "admin-background.webp");
-const publicBackgroundPath = "/backgrounds/admin-background.webp";
+
 const maxImageBytes = 3 * 1024 * 1024;
 
 async function getCustomBackground() {
@@ -17,7 +17,7 @@ async function getCustomBackground() {
     const version = Math.floor(fileStat.mtimeMs);
 
     return {
-      src: `${publicBackgroundPath}?v=${version}`,
+      src: `/api/background?image=${version}`,
       updatedAt: new Date(fileStat.mtimeMs).toISOString()
     };
   } catch {
@@ -25,8 +25,24 @@ async function getCustomBackground() {
   }
 }
 
-export async function GET() {
-  return NextResponse.json({ custom: await getCustomBackground() });
+export async function GET(request: Request) {
+  // Next's public-file index is built at startup. An admin can upload the
+  // first image later, so serve that one fixed path at request time.
+  if (new URL(request.url).searchParams.has("image")) {
+    try {
+      const image = await readFile(backgroundFile);
+      return new Response(new Uint8Array(image), {
+        headers: {
+          "Content-Type": "image/webp",
+          "Cache-Control": "no-cache",
+          "X-Content-Type-Options": "nosniff"
+        }
+      });
+    } catch {
+      return new Response(null, { status: 404, headers: { "Cache-Control": "no-store" } });
+    }
+  }
+  return NextResponse.json({ custom: await getCustomBackground() }, { headers: { "Cache-Control": "no-store" } });
 }
 
 export async function POST(request: Request) {
@@ -74,7 +90,13 @@ export async function DELETE() {
     return admin.response;
   }
 
-  await unlink(backgroundFile).catch(() => undefined);
+  try {
+    await unlink(backgroundFile);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
+      return NextResponse.json({ error: "delete_failed" }, { status: 500 });
+    }
+  }
   await auditAdminAction({
     action: "background.reset",
     actorId: admin.session.user.id

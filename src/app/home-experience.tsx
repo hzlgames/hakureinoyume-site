@@ -1,16 +1,11 @@
 "use client";
 
-import React, { useMemo, useState, useEffect, useRef } from 'react';
-import Image from 'next/image';
-import Link from 'next/link';
-import {
-  BookOpen, Heart,
-  CloudSun, CalendarDays, Book, Timer, CheckSquare,
-  Languages, Calculator, Dices, Palette, MoreHorizontal,
-  ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight,
-  Star, Target, AlignLeft, MapPin
-} from 'lucide-react';
-import { CardHeader, DashboardCard, GlassPanel, ProgressBar } from "./_components/ui";
+import { useMemo, useState, useEffect } from "react";
+import Link from "next/link";
+import { ChevronLeft, ChevronRight, ChevronsLeft, ChevronsRight, MapPin } from "lucide-react";
+import { CardHeader, DashboardCard, ProgressBar } from "./_components/ui";
+import { siteName, type BackgroundResponse } from "./site-theme";
+import { shortcuts } from "./tools/catalog";
 import { InteractiveMascot } from "./_components/interactive-mascot";
 import { NeteasePlayer } from "./_components/netease-player";
 
@@ -21,7 +16,7 @@ type WeatherState = {
   windSpeed: number | null;
   humidity: number | null;
   location: string;
-  status: "loading" | "ready" | "error";
+  status: "ready" | "error";
 };
 
 type CalendarEvent = {
@@ -38,13 +33,11 @@ type CalendarDay = {
   isCurrentMonth: boolean;
   isToday: boolean;
   isSelected: boolean;
-  lunarLabel: string;
   events: CalendarEvent[];
 };
 
 type CalendarApiResponse = {
   year: number;
-  sources: Record<string, boolean>;
   events: Record<string, CalendarEvent[]>;
 };
 
@@ -60,16 +53,81 @@ type WeatherApiResponse = {
 const WEEKDAYS = ["日", "一", "二", "三", "四", "五", "六"];
 const DEFAULT_COORDS = { latitude: 31.2304, longitude: 121.4737, location: "上海" };
 
-const toolboxItems = [
-  { href: "/tools", icon: <Book size={20} />, name: "笔记本" },
-  { href: "/tools", icon: <Timer size={20} />, name: "番茄钟" },
-  { href: "/tools/ZJU_tools/courses.zju/todos", icon: <CheckSquare size={20} />, name: "ZJU 待办" },
-  { href: "/tools", icon: <Languages size={20} />, name: "翻译" },
-  { href: "/tools", icon: <Calculator size={20} />, name: "计算器" },
-  { href: "/tools", icon: <Dices size={20} />, name: "随机灵签" },
-  { href: "/tools", icon: <Palette size={20} />, name: "配色助手" },
-  { href: "/tools", icon: <MoreHorizontal size={20} />, name: "更多工具" },
+const tasks = [
+  ["复习线性代数", "09:00"],
+  ["阅读《东方求闻史纪》", "11:30"],
+  ["算法题训练", "14:00"],
+  ["日记记录", "21:00"],
+  ["锻炼身体", ""],
+  ["整理笔记", ""]
 ];
+const week = [2.5, 3.1, 1.8, 2.6, 3.8, 1.6, 3.2];
+const diary = [
+  ["05/18", "博丽神社的清晨", "清晨的阳光透过鸟居，洒在石板路上。今天也要好好努力呢。"],
+  ["05/16", "关于梦想的碎片", "梦想就像是远方的结界，既神秘又指引着我前进。"],
+  ["05/14", "学习使我快乐", "解决一道难题后的成就感，真是太棒了！"]
+];
+const collections = [
+  ["东方雅乐集 · Vol.4", "森罗万象", "音乐"],
+  ["幻想乡缘起", "ZUN", "设定集"],
+  ["东方梦想", "黄昏 Frontier", "音乐"],
+  ["异变解读笔记", "个人笔记", "随笔"]
+];
+const projects = [
+  ["个人网站重构", 75],
+  ["毕业设计", 60],
+  ["日语 N2 备考", 40],
+  ["游戏开发练习", 20]
+] as const;
+
+function StudyCards() {
+  const [done, setDone] = useState([2, 3]);
+  return (
+    <section id="study" className="study-grid" aria-label="学习">
+      <DashboardCard>
+        <CardHeader
+          title="今日任务"
+          action={
+            <span className="task-count" role="status">
+              {done.length} / {tasks.length} 已完成
+            </span>
+          }
+        />
+        <ProgressBar value={(100 * done.length) / tasks.length} />
+        <div className="task-list">
+          {tasks.map(([name, time], index) => (
+            <label className={done.includes(index) ? "task-item completed" : "task-item"} key={name}>
+              <input
+                type="checkbox"
+                checked={done.includes(index)}
+                onChange={(e) => {
+                  setDone(e.target.checked ? [...done, index] : done.filter((id) => id !== index));
+                }}
+              />
+              <span className="task-text">{name}</span>
+              <time className="task-time">{time}</time>
+            </label>
+          ))}
+        </div>
+      </DashboardCard>
+      <DashboardCard className="study-chart">
+        <CardHeader title="学习轨迹" action={<span className="task-count">本周</span>} />
+        <div className="chart-stats">
+          <strong>{week.reduce((sum, h) => sum + h, 0).toFixed(1)}</strong> 小时
+        </div>
+        <div className="week-chart">
+          {week.map((hours, i) => (
+            <div key={i} className={hours === Math.max(...week) ? "peak" : ""}>
+              <span>{hours}</span>
+              <div style={{ height: (hours / 4) * 70 + "%" }} />
+              <span>周{WEEKDAYS[(i + 1) % 7]}</span>
+            </div>
+          ))}
+        </div>
+      </DashboardCard>
+    </section>
+  );
+}
 
 const weatherDescriptions: Record<number, string> = {
   0: "晴",
@@ -92,7 +150,7 @@ const weatherDescriptions: Record<number, string> = {
   82: "暴雨",
   95: "雷暴",
   96: "雷暴伴冰雹",
-  99: "强雷暴伴冰雹",
+  99: "强雷暴伴冰雹"
 };
 
 function formatDate(date: Date) {
@@ -107,7 +165,7 @@ function formatTime(date: Date) {
     hour: "2-digit",
     minute: "2-digit",
     second: "2-digit",
-    hour12: false,
+    hour12: false
   }).format(date);
 }
 
@@ -128,7 +186,7 @@ function formatLunarDate(date: Date) {
   try {
     return new Intl.DateTimeFormat("zh-CN-u-ca-chinese", {
       month: "long",
-      day: "numeric",
+      day: "numeric"
     }).format(date);
   } catch {
     return "";
@@ -136,9 +194,11 @@ function formatLunarDate(date: Date) {
 }
 
 function sameDate(left: Date, right: Date) {
-  return left.getFullYear() === right.getFullYear()
-    && left.getMonth() === right.getMonth()
-    && left.getDate() === right.getDate();
+  return (
+    left.getFullYear() === right.getFullYear() &&
+    left.getMonth() === right.getMonth() &&
+    left.getDate() === right.getDate()
+  );
 }
 
 function moveMonth(date: Date, amount: number) {
@@ -165,10 +225,6 @@ function buildCalendarDays(
     cellDate.setDate(start.getDate() + index);
     const key = fullDateKey(cellDate);
     const events = eventsByDate[key] ?? [];
-    const primaryEvent = events.find((event) => event.type === "holiday")
-      ?? events.find((event) => event.type === "observance")
-      ?? events[0];
-
     return {
       key,
       date: cellDate,
@@ -176,57 +232,19 @@ function buildCalendarDays(
       isCurrentMonth: cellDate.getMonth() === month,
       isToday: sameDate(cellDate, today),
       isSelected: sameDate(cellDate, selectedDate),
-      lunarLabel: primaryEvent?.title ?? formatLunarDate(cellDate),
-      events,
+      events
     };
   });
 }
 
-export default function HomeExperience() {
-  const dashboardRef = useRef<HTMLElement>(null);
-  useEffect(() => {
-    const grid = dashboardRef.current;
-    if (!grid) return;
-    const cards = Array.from(grid.children) as HTMLElement[];
-    let frame = 0;
-    const arrange = () => {
-      cancelAnimationFrame(frame);
-      frame = requestAnimationFrame(() => {
-        const gap = Number.parseFloat(getComputedStyle(grid).rowGap);
-        const heights = cards.map(card => card.getBoundingClientRect().height);
-        cards.forEach((card, index) => {
-          card.style.gridRowEnd = `span ${Math.ceil((heights[index] + gap) / (8 + gap))}`;
-        });
-        grid.classList.add("is-packed");
-      });
-    };
-    const observer = new ResizeObserver(arrange);
-    cards.forEach(card => observer.observe(card));
-    arrange();
-    return () => {
-      observer.disconnect();
-      cancelAnimationFrame(frame);
-      grid.classList.remove("is-packed");
-      cards.forEach(card => card.style.removeProperty("grid-row-end"));
-    };
-  }, []);
+function Calendar() {
   // A deterministic first render prevents clock/calendar hydration mismatches.
   const [now, setNow] = useState(() => new Date(2000, 0, 1));
   const [calendarViewDate, setCalendarViewDate] = useState(() => new Date(2000, 0, 1));
   const [selectedDate, setSelectedDate] = useState(() => new Date(2000, 0, 1));
   const [calendarEvents, setCalendarEvents] = useState<Record<string, CalendarEvent[]>>({});
-  const [calendarSources, setCalendarSources] = useState<Record<string, boolean>>({});
+  const [failedYears, setFailedYears] = useState<number[]>([]);
   const [loadedCalendarYears, setLoadedCalendarYears] = useState<number[]>([]);
-  const [weather, setWeather] = useState<WeatherState>({
-    temperature: null,
-    condition: "天气获取中",
-    windDirection: "风向获取中",
-    windSpeed: null,
-    humidity: null,
-    location: "定位中",
-    status: "loading",
-  });
-
   useEffect(() => {
     const initialize = window.setTimeout(() => {
       const today = new Date();
@@ -234,74 +252,10 @@ export default function HomeExperience() {
       setCalendarViewDate(today);
       setSelectedDate(today);
     }, 0);
-    const timer = window.setInterval(() => setNow(new Date()), 1000);
-    return () => { window.clearTimeout(initialize); window.clearInterval(timer); };
-  }, []);
-
-  useEffect(() => {
-    let isMounted = true;
-
-    const fetchWeather = async (latitude: number, longitude: number, location: string) => {
-      try {
-        const params = new URLSearchParams({
-          lat: String(latitude),
-          lon: String(longitude),
-        });
-        const response = await fetch(`/api/weather?${params.toString()}`);
-
-        if (!response.ok) {
-          throw new Error("Weather request failed");
-        }
-
-        const data = await response.json() as WeatherApiResponse;
-
-        if (!isMounted) return;
-
-        setWeather({
-          temperature: data.temperature,
-          condition: data.weatherCode === null ? "天气未知" : weatherDescriptions[data.weatherCode] ?? "天气未知",
-          windDirection: formatWindDirection(data.windDirection),
-          windSpeed: data.windSpeed,
-          humidity: data.humidity,
-          location,
-          status: "ready",
-        });
-      } catch {
-        if (!isMounted) return;
-
-        setWeather({
-          temperature: null,
-          condition: "天气暂不可用",
-          windDirection: "风向未知",
-          windSpeed: null,
-          humidity: null,
-          location,
-          status: "error",
-        });
-      }
-    };
-
-    const fallbackToDefaultLocation = () => {
-      fetchWeather(DEFAULT_COORDS.latitude, DEFAULT_COORDS.longitude, DEFAULT_COORDS.location);
-    };
-
-    if (!("geolocation" in navigator)) {
-      fallbackToDefaultLocation();
-      return () => {
-        isMounted = false;
-      };
-    }
-
-    navigator.geolocation.getCurrentPosition(
-      (position) => {
-        fetchWeather(position.coords.latitude, position.coords.longitude, "当前位置");
-      },
-      fallbackToDefaultLocation,
-      { enableHighAccuracy: false, timeout: 6000, maximumAge: 10 * 60 * 1000 }
-    );
-
+    const timer = window.setInterval(() => setNow(new Date()), 60000);
     return () => {
-      isMounted = false;
+      window.clearTimeout(initialize);
+      window.clearInterval(timer);
     };
   }, []);
 
@@ -313,8 +267,8 @@ export default function HomeExperience() {
     if (!clockReady) return;
     const yearsToLoad = new Set([viewYear]);
 
-    if (calendarViewDate.getMonth() === 0) yearsToLoad.add(viewYear - 1);
-    if (calendarViewDate.getMonth() === 11) yearsToLoad.add(viewYear + 1);
+    if (viewYear > 1900 && calendarViewDate.getMonth() === 0) yearsToLoad.add(viewYear - 1);
+    if (viewYear < 2100 && calendarViewDate.getMonth() === 11) yearsToLoad.add(viewYear + 1);
 
     const missingYears = Array.from(yearsToLoad).filter((year) => !loadedCalendarYears.includes(year));
 
@@ -324,36 +278,23 @@ export default function HomeExperience() {
       };
     }
 
-    Promise.all(missingYears.map(async (year) => {
-      const response = await fetch(`/api/calendar?year=${year}`);
-      if (!response.ok) throw new Error("Calendar request failed");
-      return await response.json() as CalendarApiResponse;
-    }))
-      .then((payloads) => {
-        if (!isMounted) return;
-
-        setCalendarEvents((current) => {
-          const next = { ...current };
-          payloads.forEach((payload) => {
-            Object.assign(next, payload.events);
-          });
-          return next;
-        });
-        setCalendarSources((current) => {
-          const next = { ...current };
-          payloads.forEach((payload) => {
-            Object.entries(payload.sources).forEach(([source, ready]) => {
-              next[source] = Boolean(next[source] || ready);
-            });
-          });
-          return next;
-        });
-        setLoadedCalendarYears((current) => Array.from(new Set([...current, ...payloads.map((payload) => payload.year)])));
+    Promise.all(
+      missingYears.map(async (year) => {
+        try {
+          const response = await fetch(`/api/calendar?year=${year}`);
+          if (!response.ok) return null;
+          const payload: CalendarApiResponse = await response.json();
+          return payload.year === year ? payload : null;
+        } catch {
+          return null;
+        }
       })
-      .catch(() => {
-        if (!isMounted) return;
-        setLoadedCalendarYears((current) => Array.from(new Set([...current, ...missingYears])));
-      });
+    ).then((payloads) => {
+      if (!isMounted) return;
+      setCalendarEvents((current) => Object.assign({}, current, ...payloads.map((payload) => payload?.events)));
+      setFailedYears((current) => [...current, ...missingYears.filter((_, i) => !payloads[i])]);
+      setLoadedCalendarYears((current) => [...current, ...missingYears]);
+    });
 
     return () => {
       isMounted = false;
@@ -368,13 +309,11 @@ export default function HomeExperience() {
   const calendarTitle = `${calendarViewDate.getFullYear()}年${calendarViewDate.getMonth() + 1}月`;
   const selectedDateLabel = `${selectedDate.getFullYear()}年${selectedDate.getMonth() + 1}月${selectedDate.getDate()}日 星期${WEEKDAYS[selectedDate.getDay()]}`;
   const selectedLunarDate = formatLunarDate(selectedDate);
-  const dataSourceLabel = Object.entries(calendarSources)
-    .filter(([, ready]) => ready)
-    .map(([source]) => source)
-    .join(" / ") || "加载中";
-  const weatherTemperature = weather.temperature === null ? "--" : `${weather.temperature}°C`;
-  const windSpeed = weather.windSpeed === null ? "--" : `${weather.windSpeed} km/h`;
-  const humidity = weather.humidity === null ? "--" : `${weather.humidity}%`;
+  function navigate(date: Date) {
+    const day = Math.min(selectedDate.getDate(), new Date(date.getFullYear(), date.getMonth() + 1, 0).getDate());
+    setCalendarViewDate(date);
+    setSelectedDate(new Date(date.getFullYear(), date.getMonth(), day));
+  }
 
   const selectCalendarDay = (day: CalendarDay) => {
     setSelectedDate(day.date);
@@ -390,325 +329,341 @@ export default function HomeExperience() {
     setSelectedDate(today);
   };
 
+  if (!clockReady)
+    return (
+      <DashboardCard id="calendar">
+        <p role="status">正在加载日历…</p>
+      </DashboardCard>
+    );
+  return (
+    <DashboardCard id="calendar">
+      <CardHeader
+        title="日历"
+        action={
+          <button className="calendar-today-button" type="button" onClick={jumpToToday}>
+            今天
+          </button>
+        }
+      />
+      <div className="calendar-toolbar">
+        <button
+          className="calendar-nav-button"
+          type="button"
+          aria-label="上一年"
+          disabled={moveYear(calendarViewDate, -1).getFullYear() < 1900}
+          onClick={() => navigate(moveYear(calendarViewDate, -1))}
+        >
+          <ChevronsLeft size={16} />
+        </button>
+        <button
+          className="calendar-nav-button"
+          type="button"
+          aria-label="上个月"
+          disabled={moveMonth(calendarViewDate, -1).getFullYear() < 1900}
+          onClick={() => navigate(moveMonth(calendarViewDate, -1))}
+        >
+          <ChevronLeft size={16} />
+        </button>
+        <div className="calendar-title">{calendarTitle}</div>
+        <button
+          className="calendar-nav-button"
+          type="button"
+          aria-label="下个月"
+          disabled={moveMonth(calendarViewDate, 1).getFullYear() > 2100}
+          onClick={() => navigate(moveMonth(calendarViewDate, 1))}
+        >
+          <ChevronRight size={16} />
+        </button>
+        <button
+          className="calendar-nav-button"
+          type="button"
+          aria-label="下一年"
+          disabled={moveYear(calendarViewDate, 1).getFullYear() > 2100}
+          onClick={() => navigate(moveYear(calendarViewDate, 1))}
+        >
+          <ChevronsRight size={16} />
+        </button>
+      </div>
+      <div className="calendar-grid">
+        {WEEKDAYS.map((day) => (
+          <div className="calendar-day-name" key={day}>
+            {day}
+          </div>
+        ))}
+        {calendarDays.map((day) => (
+          <button
+            className={`calendar-day${day.isCurrentMonth ? "" : " muted"}${day.isToday ? " active" : ""}${day.isSelected ? " selected" : ""}${day.events.some((event) => event.type === "workday") ? " workday" : ""}`}
+            key={day.key}
+            aria-label={[formatDate(day.date), ...day.events.map((event) => event.title)].join(" ")}
+            aria-pressed={day.isSelected}
+            aria-current={day.isToday ? "date" : undefined}
+            disabled={day.date.getFullYear() < 1900 || day.date.getFullYear() > 2100}
+            type="button"
+            onClick={() => selectCalendarDay(day)}
+          >
+            <span className="calendar-day-number">{day.day}</span>
+            {day.events.length > 0 && <span className="calendar-event-dot" />}
+          </button>
+        ))}
+      </div>
+      <div className="calendar-detail" aria-live="polite" key={fullDateKey(selectedDate)}>
+        <div>
+          <div className="calendar-detail-date">{selectedDateLabel}</div>
+          <div className="calendar-detail-note">农历 {selectedLunarDate}</div>
+        </div>
+        <div className="calendar-event-list">
+          {selectedEvents.length > 0 ? (
+            selectedEvents.map((event) => (
+              <div className={`calendar-event-item ${event.type}`} key={`${event.title}-${event.type}`}>
+                <span className="calendar-event-marker" />
+                <div>
+                  <div className="calendar-event-title">{event.title}</div>
+                  <div className="calendar-event-desc">{event.description}</div>
+                </div>
+              </div>
+            ))
+          ) : failedYears.includes(selectedDate.getFullYear()) ? (
+            <button
+              className="calendar-today-button"
+              onClick={() => {
+                setLoadedCalendarYears((years) => years.filter((year) => year !== selectedDate.getFullYear()));
+                setFailedYears((years) => years.filter((year) => year !== selectedDate.getFullYear()));
+              }}
+            >
+              重新加载节日
+            </button>
+          ) : null}
+        </div>
+      </div>
+    </DashboardCard>
+  );
+}
+
+function ClockWeather() {
+  const [now, setNow] = useState<Date | null>(null);
+  const [coords, setCoords] = useState(DEFAULT_COORDS);
+  const [weather, setWeather] = useState<WeatherState | null>(null);
+  const [locating, setLocating] = useState(false);
+  const [notice, setNotice] = useState("");
+  useEffect(() => {
+    const initial = setTimeout(() => setNow(new Date()), 0);
+    const timer = setInterval(() => setNow(new Date()), 1000);
+    return () => {
+      clearTimeout(initial);
+      clearInterval(timer);
+    };
+  }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const params = new URLSearchParams({ lat: String(coords.latitude), lon: String(coords.longitude) });
+    fetch(`/api/weather?${params}`, { signal: controller.signal })
+      .then(async (response) => {
+        if (!response.ok) throw new Error();
+        const data: WeatherApiResponse = await response.json();
+        if (controller.signal.aborted) return;
+        setWeather({
+          ...data,
+          location: coords.location,
+          status: "ready",
+          condition: weatherDescriptions[data.weatherCode ?? -1] ?? "",
+          windDirection: formatWindDirection(data.windDirection)
+        });
+      })
+      .catch(() => {
+        if (!controller.signal.aborted)
+          setWeather({
+            status: "error",
+            condition: "天气暂不可用",
+            location: coords.location,
+            temperature: null,
+            humidity: null,
+            windSpeed: null,
+            windDirection: ""
+          });
+      });
+    return () => controller.abort();
+  }, [coords]);
+
+  function locate() {
+    setNotice("");
+    setLocating(true);
+    function failed() {
+      setNotice("无法定位，仍显示上海天气");
+      setLocating(false);
+    }
+    if (!navigator.geolocation) return failed();
+    navigator.geolocation.getCurrentPosition(
+      (position) => {
+        setCoords({ latitude: position.coords.latitude, longitude: position.coords.longitude, location: "当前位置" });
+        setWeather(null);
+        setLocating(false);
+      },
+      failed,
+      { timeout: 6000, maximumAge: 600000 }
+    );
+  }
+  return (
+    <div className="hero-info">
+      <a href="#calendar">{now ? formatDate(now) : "正在同步日期…"}</a>
+      <time>{now ? formatTime(now) : "--:--:--"}</time>
+      <details className="weather">
+        <summary>
+          <MapPin size={14} />
+          {coords.location} {weather?.temperature != null && `${weather.temperature}°`} {weather?.condition}
+        </summary>
+        <div className="weather-details">
+          {weather?.status === "ready" && (
+            <span>
+              {weather.windDirection} {weather.windSpeed ?? "—"} km/h · 湿度 {weather.humidity ?? "—"}%
+            </span>
+          )}
+          {notice && <span role="status">{notice}</span>}
+          {weather?.status === "error" && (
+            <button
+              onClick={() => {
+                setCoords({ ...coords });
+                setWeather(null);
+              }}
+            >
+              重试
+            </button>
+          )}
+          {coords.location === DEFAULT_COORDS.location ? (
+            <button disabled={locating} onClick={locate}>
+              {locating ? "定位中…" : "使用当前位置"}
+            </button>
+          ) : (
+            <button
+              onClick={() => {
+                setCoords(DEFAULT_COORDS);
+                setWeather(null);
+              }}
+            >
+              切换至上海
+            </button>
+          )}
+        </div>
+      </details>
+    </div>
+  );
+}
+
+export default function HomeExperience() {
+  useEffect(() => {
+    const controller = new AbortController();
+    fetch("/api/background", { signal: controller.signal, cache: "no-store" })
+      .then((response) => (response.ok ? response.json() : null))
+      .then(async (data: BackgroundResponse | null) => {
+        const src = data?.custom?.src;
+        if (!src || !/^\/api\/background\?image=\d+$/.test(src)) return;
+        const image = new Image();
+        image.src = src;
+        await image.decode();
+        if (controller.signal.aborted) return;
+        document.body.style.setProperty("--home-image", `url("${src}")`);
+        document.body.dataset.customBackground = "";
+      })
+      .catch(() => {
+        /* The theme preset stays visible if the image cannot load. */
+      });
+    return () => {
+      controller.abort();
+      document.body.style.removeProperty("--home-image");
+      delete document.body.dataset.customBackground;
+    };
+  }, []);
+
   return (
     <div className="app-container">
-      {/* Main Content */}
       <main className="main-container">
-
-        {/* Top Section */}
         <section className="top-section">
           <InteractiveMascot />
-
           <div className="hero-text">
-            <h1 className="hero-title">博麗の夢</h1>
+            <h1 className="hero-title">{siteName}</h1>
             <p className="hero-subtitle">一个记录学习与生活的小站</p>
-            <div className="hero-motto">结缘东方 · 博丽神社 · 梦想常在</div>
+            <ClockWeather />
           </div>
-
-          <Link className="glass-panel tools-entry" href="/tools">
-            <div className="tools-entry-icon">
-              <div className="torii-icon">⛩</div>
-            </div>
-            <div className="tools-entry-text">
-              <h3>工具</h3>
-              <p>进入工具箱</p>
-            </div>
-            <ChevronRight size={20} color="var(--text-tertiary)" style={{marginLeft: 'auto'}} />
-          </Link>
         </section>
-
-        {/* Dashboard Grid */}
         <div className="home-dashboard">
-        <section ref={dashboardRef} className="dashboard-grid" aria-label="学习与生活">
-          {/* Card 1: 今日任务 */}
-          <DashboardCard id="study">
-            <CardHeader
-              action={<div className="card-more" style={{fontWeight: 'bold', color: 'var(--text-primary)'}}>3/6</div>}
-              icon={<CheckSquare className="card-title-icon" size={18} />}
-              title="今日任务"
-            />
-            <div className="task-list">
-              <div className="task-item">
-                <div className="task-item-left"><div className="task-checkbox"></div><span className="task-text">复习线性代数</span></div>
-                <span className="task-time">09:00</span>
-              </div>
-              <div className="task-item">
-                <div className="task-item-left"><div className="task-checkbox"></div><span className="task-text">阅读《东方求闻史纪》</span></div>
-                <span className="task-time">11:30</span>
-              </div>
-              <div className="task-item completed">
-                <div className="task-item-left"><div className="task-checkbox">✓</div><span className="task-text">算法题训练</span></div>
-                <span className="task-time">14:00</span>
-              </div>
-              <div className="task-item completed">
-                <div className="task-item-left"><div className="task-checkbox">✓</div><span className="task-text">日记记录</span></div>
-                <span className="task-time">21:00</span>
-              </div>
-              <div className="task-item">
-                <div className="task-item-left"><div className="task-checkbox"></div><span className="task-text">锻炼身体</span></div>
-                <span className="task-time">未开始</span>
-              </div>
-              <div className="task-item">
-                <div className="task-item-left"><div className="task-checkbox"></div><span className="task-text">整理笔记</span></div>
-                <span className="task-time">未开始</span>
-              </div>
-            </div>
-            <div className="task-view-all">查看全部任务 &gt;</div>
-          </DashboardCard>
-
-          {/* Card 2: 学习轨迹 */}
-          <DashboardCard>
-            <CardHeader icon={<Target className="card-title-icon" size={18} />} title="学习轨迹" />
-            <div className="chart-stats">
-              <span>本周学习时长</span>
-              <h2>18.6 <span>h</span></h2>
-            </div>
-            <div className="chart-container">
-              <svg width="100%" height="100%" viewBox="0 0 200 80" preserveAspectRatio="none">
-                <path d="M0,60 Q30,50 50,40 T100,50 T150,20 T200,30" fill="none" stroke="var(--accent)" strokeWidth="3" />
-                <path d="M0,60 Q30,50 50,40 T100,50 T150,20 T200,30 L200,80 L0,80 Z" fill="var(--progress-bg)" />
-                <circle cx="50" cy="40" r="4" fill="var(--bg-color)" stroke="var(--accent)" strokeWidth="2" />
-                <circle cx="100" cy="50" r="4" fill="var(--bg-color)" stroke="var(--accent)" strokeWidth="2" />
-                <circle cx="150" cy="20" r="4" fill="var(--bg-color)" stroke="var(--accent)" strokeWidth="2" />
-                <circle cx="190" cy="28" r="4" fill="var(--bg-color)" stroke="var(--accent)" strokeWidth="2" />
-                <text x="180" y="15" fontSize="10" fill="var(--text-primary)" fontWeight="bold">3.2h</text>
-              </svg>
-            </div>
-            <div className="chart-tags">
-              <span className="chart-tag">📊 算法与数据结构</span>
-              <span className="chart-tag">📈 数学分析 4.1h</span>
-              <span className="chart-tag">🇯🇵 日语学习 2.8h</span>
-              <span className="chart-tag">💻 操作系统 2.3h</span>
-            </div>
-          </DashboardCard>
-
-          {/* Card 3: 日记碎片 */}
-          <DashboardCard>
-            <CardHeader
-              action={<div className="card-more">更多 &gt;</div>}
-              icon={<AlignLeft className="card-title-icon" size={18} />}
-              title="日记碎片"
-            />
-            <div className="diary-list">
-              <div className="diary-item">
-                <div className="diary-item-header">
-                  <span className="diary-icon">⛩️</span>
-                  <span className="diary-title">博丽神社的清晨</span>
-                </div>
-                <p className="diary-desc">清晨的阳光透过鸟居，洒在石板路上。今天也要好好努力呢。</p>
-                <div className="diary-meta">
-                  <span>05/18 · 天气晴</span>
-                  <Star size={14} color="#f0b44b" fill="#f0b44b" />
-                </div>
-              </div>
-              <div className="diary-item">
-                <div className="diary-item-header">
-                  <span className="diary-icon">🌸</span>
-                  <span className="diary-title">关于梦想的碎片</span>
-                </div>
-                <p className="diary-desc">梦想就像是远方的结界，既神秘又指引着我前进。</p>
-                <div className="diary-meta">
-                  <span>05/16 · 心情：平静</span>
-                  <span></span>
-                </div>
-              </div>
-              <div className="diary-item">
-                <div className="diary-item-header">
-                  <span className="diary-icon">✨</span>
-                  <span className="diary-title">学习使我快乐</span>
-                </div>
-                <p className="diary-desc">解决一道难题后的成就感，真是太棒了！</p>
-                <div className="diary-meta">
-                  <span>05/14 · 心情：开心</span>
-                  <span></span>
-                </div>
-              </div>
-            </div>
-          </DashboardCard>
-
-          {/* Card 4: 最近收藏 */}
-          <DashboardCard id="touhou">
-            <CardHeader
-              action={<div className="card-more">更多 &gt;</div>}
-              icon={<Heart className="card-title-icon" size={18} />}
-              title="最近收藏"
-            />
-            <div className="collection-list">
-              <div className="collection-item">
-                <Image src="/backgrounds/bg-dark.png" alt="东方雅乐集" width={60} height={40} className="collection-img" />
-                <div className="collection-info">
-                  <div className="collection-title">东方雅乐集 · Vol.4</div>
-                  <div className="collection-desc">森罗万象 / 神灵庙</div>
-                </div>
-                <Heart size={16} className="collection-like" fill="var(--accent)" />
-              </div>
-              <div className="collection-item">
-                <Image src="/backgrounds/bg-dark.png" alt="幻想乡缘起" width={60} height={40} className="collection-img" />
-                <div className="collection-info">
-                  <div className="collection-title">幻想乡缘起</div>
-                  <div className="collection-desc">ZUN / 官方设定集</div>
-                </div>
-              </div>
-              <div className="collection-item">
-                <Image src="/backgrounds/bg-dark.png" alt="东方梦想" width={60} height={40} className="collection-img" />
-                <div className="collection-info">
-                  <div className="collection-title">东方梦想</div>
-                  <div className="collection-desc">黄昏Frontier / 同人音乐</div>
-                </div>
-              </div>
-              <div className="collection-item">
-                <Image src="/backgrounds/bg-dark.png" alt="异变解读笔记" width={60} height={40} className="collection-img" />
-                <div className="collection-info">
-                  <div className="collection-title">异变解读笔记</div>
-                  <div className="collection-desc">个人笔记 / 研究记录</div>
-                </div>
-              </div>
-            </div>
-          </DashboardCard>
-
-          {/* Row 2: 时间/天气 */}
-          <GlassPanel id="life" className="time-weather-card">
-            <div className="time-content">
-              <div className="card-title" style={{marginBottom: 0}}><MapPin className="card-title-icon" size={18} /> 时间/天气</div>
-              <div style={{fontSize: '12px', color: 'var(--text-tertiary)', marginTop: 4, display: 'flex', alignItems: 'center', gap: 4}}><MapPin size={12} /> {weather.location}</div>
-              <div className="time-display">{clockReady ? formatTime(now) : "--:--:--"}</div>
-              <div className="date-display">{clockReady ? formatDate(now) : "正在同步日期…"}</div>
-              <div className="weather-display">
-                <div className="weather-main"><CloudSun size={24} /> {weatherTemperature} {weather.condition}</div>
-                <div className="weather-detail">{weather.windDirection} {windSpeed} · 湿度 {humidity}</div>
-              </div>
-            </div>
-            <Image src="/backgrounds/bg-light.png" width={140} height={140} className="time-weather-bg" alt="Shrine" />
-          </GlassPanel>
-
-          {/* Row 2: 日历 */}
-          <DashboardCard>
-            <CardHeader
-              action={<button className="calendar-today-button" type="button" onClick={jumpToToday}>今天</button>}
-              icon={<CalendarDays className="card-title-icon" size={18} />}
-              title="日历"
-            />
-            <div className="calendar-toolbar">
-              <button className="calendar-nav-button" type="button" aria-label="上一年" onClick={() => setCalendarViewDate((date) => moveYear(date, -1))}>
-                <ChevronsLeft size={16} />
-              </button>
-              <button className="calendar-nav-button" type="button" aria-label="上个月" onClick={() => setCalendarViewDate((date) => moveMonth(date, -1))}>
-                <ChevronLeft size={16} />
-              </button>
-              <div className="calendar-title">{calendarTitle}</div>
-              <button className="calendar-nav-button" type="button" aria-label="下个月" onClick={() => setCalendarViewDate((date) => moveMonth(date, 1))}>
-                <ChevronRight size={16} />
-              </button>
-              <button className="calendar-nav-button" type="button" aria-label="下一年" onClick={() => setCalendarViewDate((date) => moveYear(date, 1))}>
-                <ChevronsRight size={16} />
-              </button>
-            </div>
-            <div className="calendar-grid">
-              {WEEKDAYS.map((day) => (
-                <div className="calendar-day-name" key={day}>{day}</div>
-              ))}
-              {calendarDays.map((day) => (
-                <button
-                  className={`calendar-day${day.isCurrentMonth ? "" : " muted"}${day.isToday ? " active" : ""}${day.isSelected ? " selected" : ""}${day.events.some((event) => event.type === "workday") ? " workday" : ""}`}
-                  key={day.key}
-                  type="button"
-                  onClick={() => selectCalendarDay(day)}
-                >
-                  <span className="calendar-day-number">{day.day}</span>
-                  {day.events.length > 0 && <span className="calendar-event-dot" />}
-                </button>
-              ))}
-            </div>
-            <div className="calendar-detail" key={fullDateKey(selectedDate)}>
-              <div>
-                <div className="calendar-detail-date">{selectedDateLabel}</div>
-                <div className="calendar-detail-note">
-                  农历 {selectedLunarDate} · {sameDate(selectedDate, now) ? "今天" : selectedDate > now ? "未来日期" : "历史日期"}
-                </div>
-              </div>
-              <div className="calendar-event-list">
-                {selectedEvents.length > 0 ? selectedEvents.map((event) => (
-                  <div className={`calendar-event-item ${event.type}`} key={`${event.title}-${event.type}`}>
-                    <span className="calendar-event-marker" />
-                    <div>
-                      <div className="calendar-event-title">{event.title}</div>
-                      <div className="calendar-event-desc">{event.description}</div>
-                    </div>
+          <div className="home-primary">
+            <DashboardCard className="home-tools">
+              <CardHeader
+                title="常用工具"
+                action={
+                  <Link className="card-link" href="/tools">
+                    全部工具
+                    <ChevronRight size={15} />
+                  </Link>
+                }
+              />
+              <nav className="quick-links" aria-label="常用工具">
+                {shortcuts.map(({ href, label, shortLabel, icon: Icon }) => (
+                  <Link href={href} key={href} aria-label={label}>
+                    <Icon size={22} />
+                    <span className="full-label">{label}</span>
+                    <span className="short-label">{shortLabel}</span>
+                  </Link>
+                ))}
+              </nav>
+            </DashboardCard>
+            <StudyCards />
+            <div className="study-grid home-notes">
+              <Calendar />
+              <div className="notes-stack">
+                <DashboardCard id="life">
+                  <CardHeader title="日记碎片" />
+                  <div className="diary-list">
+                    {diary.map(([date, title, body]) => (
+                      <article className="diary-item" key={date}>
+                        <div className="diary-item-header">
+                          <h3 className="diary-title">{title}</h3>
+                          <time>{date}</time>
+                        </div>
+                        <p className="diary-desc">{body}</p>
+                      </article>
+                    ))}
                   </div>
-                )) : (
-                  <div className="calendar-empty-event">暂无节日或备忘</div>
-                )}
-              </div>
-              <div className="calendar-source">数据源：{dataSourceLabel}</div>
-            </div>
-          </DashboardCard>
-
-          {/* Row 2: 项目进度 */}
-          <DashboardCard>
-            <CardHeader
-              action={<div className="card-more">更多 &gt;</div>}
-              icon={<Target className="card-title-icon" size={18} />}
-              title="项目进度"
-            />
-            <div className="project-list">
-              <div className="project-item">
-                <div className="project-info"><span>个人网站重构</span> <span className="project-percent">75%</span></div>
-                <ProgressBar value={75} />
-              </div>
-              <div className="project-item">
-                <div className="project-info"><span>毕业设计</span> <span className="project-percent">60%</span></div>
-                <ProgressBar value={60} />
-              </div>
-              <div className="project-item">
-                <div className="project-info"><span>日语N2备考</span> <span className="project-percent">40%</span></div>
-                <ProgressBar value={40} />
-              </div>
-              <div className="project-item">
-                <div className="project-info"><span>游戏开发练习</span> <span className="project-percent">20%</span></div>
-                <ProgressBar value={20} />
+                </DashboardCard>
+                <DashboardCard>
+                  <CardHeader title="项目进度" />
+                  <div className="project-list">
+                    {projects.map(([label, value]) => (
+                      <div className="project-item" key={label}>
+                        <div className="project-info">
+                          <span>{label}</span>
+                          <span className="project-percent">{value}%</span>
+                        </div>
+                        <ProgressBar value={value} />
+                      </div>
+                    ))}
+                  </div>
+                </DashboardCard>
               </div>
             </div>
-          </DashboardCard>
-
-          {/* Row 2: 工具箱 */}
-          <DashboardCard>
-            <CardHeader icon={<div className="torii-icon card-title-icon">⛩️</div>} title="工具箱" />
-            <div className="toolbox-grid">
-              {toolboxItems.map((tool) => (
-                <Link className="tool-item" href={tool.href} key={tool.name}>
-                  <div className="tool-icon">{tool.icon}</div>
-                  <span className="tool-name">{tool.name}</span>
-                </Link>
-              ))}
-            </div>
-          </DashboardCard>
-
-        </section>
-          {/* Card 5: 正在播放 & 装饰 */}
-          <aside className="home-music" aria-label="音乐与寄语">
+          </div>
+          <aside className="home-music" aria-label="音乐与收藏">
             <NeteasePlayer />
-
-            <DashboardCard>
-              <div className="quote-card">
-                <div className="quote-icon">☯</div>
-                <div className="quote-text">境界既定，<br/>缘起缘灭，<br/>一切皆在博丽之梦。</div>
+            <DashboardCard id="touhou">
+              <CardHeader title="东方收藏" />
+              <div className="collection-list">
+                {collections.map(([name, artist, type]) => (
+                  <div className="collection-item" key={name}>
+                    <div className="collection-info">
+                      <h3 className="collection-title">{name}</h3>
+                      <p className="collection-desc">{artist}</p>
+                    </div>
+                    <span>{type}</span>
+                  </div>
+                ))}
               </div>
             </DashboardCard>
           </aside>
-
         </div>
-
       </main>
-
-      {/* Footer */}
       <footer className="footer" id="about">
-        <div>© 2025 博麗の夢 · 记录学习与生活的点滴</div>
-        <div className="footer-icons">
-          <BookOpen className="footer-icon" size={16} />
-          <Heart className="footer-icon" size={16} />
-          <Star className="footer-icon" size={16} />
-        </div>
-        <div>愿你在幻想乡的每一天都充满奇迹 ✨</div>
+        <span>© 博麗の夢</span>
+        <span>愿你在幻想乡的每一天都充满奇迹</span>
       </footer>
     </div>
   );

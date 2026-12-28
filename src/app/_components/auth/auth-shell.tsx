@@ -1,31 +1,15 @@
-import Link from "next/link";
 import type { ReactNode } from "react";
-import { siteName } from "../../site-theme";
 
-type AuthShellProps = {
-  children: ReactNode;
-  eyebrow: string;
-  title: string;
-  subtitle: string;
-};
-
-export function AuthShell({ children, eyebrow, title, subtitle }: AuthShellProps) {
+export function AuthShell({ children, title, subtitle }: { children: ReactNode; title: string; subtitle?: string }) {
   return (
     <main className="auth-scene">
-      <section className="auth-shell" aria-labelledby="auth-title">
-        <div className="section-heading auth-heading">
-          <p className="eyebrow">{eyebrow}</p>
+      <section className="auth-shell glass-panel" aria-labelledby="auth-title">
+        <div className="auth-heading">
           <h1 id="auth-title">{title}</h1>
-          <p>{subtitle}</p>
+          {subtitle && <p>{subtitle}</p>}
         </div>
         {children}
-        <Link className="auth-home-link" href="/">
-          返回首页
-        </Link>
       </section>
-      <div className="auth-brand" aria-hidden="true">
-        {siteName}
-      </div>
     </main>
   );
 }

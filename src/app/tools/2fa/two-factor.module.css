@@ -49,3 +49,12 @@
 .temporaryPanel .cardHeading { flex-wrap: wrap; }
 .temporaryResult { min-width: 0; display: grid; align-content: start; gap: 12px; }
 .temporaryResult .code { margin: 0; }
+.page { max-width: 1080px; grid-template-columns: minmax(0, 1fr); }
+.page :global(.zju-tool-heading) { margin-bottom: 0; }
+.temporaryResult { align-content: center; background: var(--surface-input); border-radius: 12px; padding: 16px; }
+.feedback { color: var(--text-secondary); font-size: 13px; }
+.deletePanel { margin: auto; width: min(440px, 92vw); background: var(--nav-surface); color: var(--text-primary); border-radius: var(--card-radius); border: 1px solid var(--glass-border); padding: 24px; }
+.deletePanel:not([open]) { display: none; }
+.deletePanel::backdrop { background: var(--scrim); }
+.page .toolbar :global(.tool-action-row) { flex-direction: row; }
+.page .toolbar :global(.button) { width: auto; }

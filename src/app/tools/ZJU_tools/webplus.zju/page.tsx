@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Archive, Link2, RefreshCcw, XCircle } from "lucide-react";
+import { Archive, Link2 } from "lucide-react";
 import { DashboardCard } from "../../../_components/ui";
 import {
   fetchJson,
@@ -10,8 +10,8 @@ import {
   ZjuDownloads,
   toolStatusLabel,
   toolStatusTone,
-  ZjuAuthGate,
   ZjuErrorMessage,
+  JobLog,
   ZjuStatusPill,
   ZjuToolShell
 } from "../courses.zju/_components";
@@ -73,90 +73,89 @@ export default function ZjuWebplusPage() {
   }
 
   return (
-    <ZjuAuthGate callback="/tools/ZJU_tools/webplus.zju">
-      <ZjuToolShell
-        backHref="/tools/ZJU_tools"
-        backLabel="ZJU 工具"
-        eyebrow="WebPlus"
-        lead="文件最多保留两天，请尽快下载。保存 WebPlus 通知页面及其全部附件，自动还原被命名为 UUID 的附件原始文件名。"
-        title="通知存档"
-      >
-        <ZjuErrorMessage message={error} />
+    <ZjuToolShell parent="zju" title="通知存档">
+      <ZjuErrorMessage message={error} />
 
-        <div className="zju-detail-layout zju-webplus-layout">
-          <div className="zju-side-stack">
-            <DashboardCard className="tool-detail-card">
-              <div className="zju-card-heading">
-                <div className="card-title">
-                  <Link2 size={18} />
-                  通知链接
-                </div>
+      <div className="zju-detail-layout zju-webplus-layout">
+        <div className="zju-side-stack">
+          <DashboardCard className="tool-detail-card">
+            <div className="zju-card-heading">
+              <div className="card-title">
+                <Link2 size={18} />
+                通知链接
               </div>
-              <p className="tool-account-meta">
-                支持 office.ckc.zju.edu.cn、cspo.zju.edu.cn 等基于 WebPlus 的站点。粘贴通知详情页链接即可。
-              </p>
-              <div className="tool-form">
-                <label>
-                  <span>通知 URL</span>
-                  <input
-                    onChange={(event) => setUrl(event.target.value)}
-                    onKeyDown={(event) => {
-                      if (event.key === "Enter") void startArchive();
-                    }}
-                    placeholder="https://.../detail.htm?..."
-                    type="url"
-                    value={url}
-                  />
-                </label>
-                <div className="tool-action-row">
-                  <button className="button primary-button" disabled={loading || !url.trim()} onClick={startArchive} type="button">
-                    <Archive size={18} />
-                    {loading ? "创建中" : "开始存档"}
-                  </button>
-                </div>
-              </div>
-            </DashboardCard>
-          </div>
-
-          <div className="zju-detail-main">
-            <DashboardCard className="tool-detail-card">
-              <div className="zju-card-heading">
-                <div className="card-title">
+            </div>
+            <p className="tool-account-meta">保存 WebPlus 通知正文与附件，文件保留两天。</p>
+            <div className="tool-form">
+              <label>
+                <span>通知详情页链接</span>
+                <input
+                  onChange={(event) => setUrl(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (!loading && url.trim() && event.key === "Enter") void startArchive();
+                  }}
+                  placeholder="https://.../detail.htm?..."
+                  type="url"
+                  value={url}
+                />
+              </label>
+              <div className="tool-action-row">
+                <button
+                  className="button primary-button"
+                  disabled={loading || !url.trim()}
+                  onClick={startArchive}
+                  type="button"
+                >
                   <Archive size={18} />
-                  存档任务
-                </div>
-                <button className="icon-action-button" onClick={() => void loadJobs()} title="刷新任务" type="button">
-                  <RefreshCcw size={17} />
+                  {loading ? "创建中" : "开始存档"}
                 </button>
               </div>
-              <div className="zju-job-list">
-                {jobs.length === 0 ? <p className="tool-empty">暂无存档任务。</p> : null}
-                {jobs.map((job) => {
-                  const active = ["queued", "running"].includes(job.status);
-                  return (
-                    <div className="zju-job" key={job.id}>
-                      <div className="zju-job-header">
-                        <div>
-                          <ZjuStatusPill tone={toolStatusTone(job.status)}>{toolStatusLabel(job.status)}</ZjuStatusPill>
-                          <span>{formatFullDateTime(job.createdAt)}</span>
-                        </div>
-                        {active ? (
-                          <button className="icon-action-button" onClick={() => void cancelJob(job.id)} title="取消任务" type="button">
-                            <XCircle size={17} />
-                          </button>
-                        ) : null}
-                      </div>
-                      <pre>{job.logs || job.error || "等待开始..."}</pre>
-                      {job.error && job.logs ? <p className="zju-job-error">{job.error}</p> : null}
-                      <ZjuDownloads job={job} />
-                    </div>
-                  );
-                })}
-              </div>
-            </DashboardCard>
-          </div>
+            </div>
+          </DashboardCard>
         </div>
-      </ZjuToolShell>
-    </ZjuAuthGate>
+
+        <div className="zju-detail-main">
+          <DashboardCard className="tool-detail-card">
+            <div className="zju-card-heading">
+              <div className="card-title">
+                <Archive size={18} />
+                存档任务
+              </div>
+              <button className="button secondary-button compact-button" onClick={() => void loadJobs()} type="button">
+                刷新任务
+              </button>
+            </div>
+            <div className="zju-job-list">
+              {jobs.length === 0 ? <p className="tool-empty">暂无存档任务。</p> : null}
+              {jobs.map((job) => {
+                const active = ["queued", "running"].includes(job.status);
+                return (
+                  <div className="zju-job" key={job.id}>
+                    <div className="zju-job-header">
+                      <div>
+                        <ZjuStatusPill tone={toolStatusTone(job.status)}>{toolStatusLabel(job.status)}</ZjuStatusPill>
+                        <span>{formatFullDateTime(job.createdAt)}</span>
+                      </div>
+                      {active ? (
+                        <button
+                          className="button secondary-button compact-button"
+                          onClick={() => void cancelJob(job.id)}
+                          title="取消任务"
+                          type="button"
+                        >
+                          取消任务
+                        </button>
+                      ) : null}
+                    </div>
+                    <JobLog job={job} />
+                    <ZjuDownloads job={job} />
+                  </div>
+                );
+              })}
+            </div>
+          </DashboardCard>
+        </div>
+      </div>
+    </ZjuToolShell>
   );
 }

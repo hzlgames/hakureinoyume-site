@@ -79,11 +79,11 @@ ZJU 工具直接在 Next.js Node runtime 内调用 `login-zju` 的 `COURSES`/`CL
 - 验证邮件或密码重置失败：检查 SMTP 变量和服务器出站邮件能力。
 - 管理员无法进入 `/admin`：确认当前用户邮箱在 `ADMIN_EMAILS` 中，或数据库 `User.role` 已设为 `admin`。
 - 登录后保存背景失败：检查 session 是否过期、用户是否为 admin、请求是否命中 `/api/background`，确认服务进程对 `public/backgrounds` 有写权限。
-- 保存后前台仍显示旧背景：检查 API 返回的 `?v=<mtime>` 是否变化，必要时刷新浏览器缓存。
+- 保存后首页仍显示预设时，先读取 `GET /api/background`，确认 `custom.src` 的 `?image=<mtime>` 已变化，再检查该地址是否返回可解码的 WebP。运行时文件 `public/backgrounds/admin-background.webp` 不入 Git，发布时需保留。
 - 生产 API 404 或不可用：确认服务不是静态文件托管，必须是 `npm run start` 后由 Caddy 代理。
 - ZJU 工具提示未保存账号：确认用户已登录本站并在 `/tools/ZJU_tools` 保存过学号和密码。保存账号会即时验证学在浙大登录，失败时检查账号密码、ZJU 登录状态和 `login-zju` 是否仍兼容当前登录流程。
 - ZJU 工具任务失败：检查 ZJU 凭据是否有效、服务进程是否能写入 `ZJU_TOOL_DATA_DIR`，以及任务日志中的 HTTP 状态；自动刷课只产出日志与统计概览，不写下载文件。
-- 样式异常：优先检查 `src/app/globals.css` 中变量、`data-theme` 分支和响应式断点；后台背景管理异常再检查 `site-theme.ts` 的背景配置。
+- 样式异常优先检查 `src/app/globals.css` 中变量、`data-theme` 分支和响应式断点。检查首页自定义背景时确认图片解码成功、`body` 已设置 `--home-image`。
 
 
 ## ZJU 定时维护
@@ -96,6 +96,16 @@ ZJU 工具直接在 Next.js Node runtime 内调用 `login-zju` 的 `COURSES`/`CL
 - 两项 service 均使用现有 `/etc/hakureinoyume-site.env`，无需新建全局钉钉配置。钉钉设置由用户在网页保存并加密入库。
 - 部署脚本在构建成功后安装并启用两个 timer。排障：`systemctl status zju-artifact-cleanup.timer zju-grade-monitor.timer`；清理失败查看对应 service 日志。成绩检查错误也在用户页面显示。
 - 验证：`node --import tsx --test tests/zju-tools.test.ts`（打包、过期、SaveDoc、富文本、成绩计算）。
+
+## 站点导航回归
+
+先启动本地生产模式预览，再运行以下脚本。Playwright 在浏览器内拦截 API，模拟访客、未验证用户和管理员，覆盖键盘搜索、主题、首页任务与日历、临时 2FA、登录回跳、换课、任务筛选、历史结果和手机后台。无需真实账号。
+
+```bash
+PLAYWRIGHT_MODULE=/path/to/playwright CHROMIUM_PATH=/path/to/chrome SITE_TEST_URL=http://127.0.0.1:3127 node tests/browser/site-navigation.mjs
+```
+
+`npm run lint` 检查项目源码、脚本和测试。Git 忽略的本机临时脚本目录 `local-scripts/` 同时排除在项目检查之外。
 
 ## 网易云播放器验证
 

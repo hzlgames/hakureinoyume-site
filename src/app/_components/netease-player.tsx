@@ -4,18 +4,15 @@ import Image from "next/image";
 import Link from "next/link";
 import { FormEvent, useSyncExternalStore } from "react";
 import {
-  Album,
   ArrowLeft,
   ArrowUp,
   ArrowDown,
   X,
-  Heart,
   HeartPlus,
   GripVertical,
   ListMusic,
   ListPlus,
   LoaderCircle,
-  LogIn,
   LogOut,
   Music,
   Pause,
@@ -97,9 +94,9 @@ export function NeteasePlayer() {
   const progressPercent = duration > 0 ? Math.min(progress / duration * 100, 100) : 0;
   const canSeek = duration > 0 && Number.isFinite(duration);
   const playbackLabel = playback.status === 'loading' ? '正在获取音源' : playback.status === 'buffering' ? '正在缓冲'
-    : playback.status === 'playing' ? '正在播放' : playback.status === 'paused' ? '已暂停' : playback.status === 'error' ? '播放遇到问题' : '从曲库选择一首歌';
+    : playback.status === 'playing' ? '正在播放' : playback.status === 'paused' ? '已暂停' : playback.status === 'error' ? '播放遇到问题' : "";
   return (
-    <DashboardCard className={`netease-player ${compact ? "is-compact" : ""}`}>
+    <DashboardCard id="music" className={`netease-player ${compact ? "is-compact" : ""}`}>
       <CardHeader
         action={
           <div className="player-display" aria-label="播放器显示模式">
@@ -130,10 +127,10 @@ export function NeteasePlayer() {
             </>
           ) : (
             <>
-              <div className="netease-avatar"><UserRound size={18} /></div>
+
               <div>
                 <div className="netease-account-name">{isRefreshing ? "正在同步账号" : account.expired ? "连接已过期" : "游客模式"}</div>
-                <div className="netease-account-note">可搜索和播放</div>
+
               </div>
             </>
           )}
@@ -150,16 +147,16 @@ export function NeteasePlayer() {
             <RefreshCw className={isRefreshing ? "netease-spin" : undefined} size={16} />
           </button>
           {account.neteaseAuthenticated ? (
-            <button className="netease-icon-btn" type="button" onClick={disconnect} disabled={isDisconnecting} aria-label="断开网易云">
+            <button className="netease-icon-btn" type="button" onClick={disconnect} disabled={isDisconnecting} aria-label="断开网易云" title="断开网易云">
               <LogOut size={16} />
             </button>
           ) : account.siteAuthenticated ? (
             <button className="netease-connect-btn" type="button" onClick={startQrLogin} disabled={isConnecting}>
-              <LogIn size={14} /> 连接
+              连接
             </button>
           ) : (
-            <Link className="netease-connect-btn" href="/login">
-              <LogIn size={14} /> 登录本站
+            <Link className="netease-connect-btn" href="/login?callback=%2F%23music">
+              登录本站
             </Link>
           )}
         </div>
@@ -174,7 +171,7 @@ export function NeteasePlayer() {
           <button className="netease-connect-btn" type="button" onClick={startQrLogin} disabled={isConnecting}>
             <RefreshCw size={14} /> 刷新二维码
           </button>
-          <small>过期后会自动更新，关闭后停止检查。</small>
+
         </div>
       ) : null}
 
@@ -185,7 +182,7 @@ export function NeteasePlayer() {
         </div>
         <div className="netease-current">
           <div className="netease-song-title">{currentSong?.name ?? "选择一首歌"}</div>
-          <div className="netease-song-artist">{currentSong?.artists ?? "搜索或打开收藏歌单后播放"}</div>
+          <div className="netease-song-artist">{currentSong?.artists ?? "搜索歌曲或打开歌单"}</div>
           <div className="netease-playback-label" role="status">{playbackLabel}{playback.trial ? " · 试听片段" : ""}</div>
           <div className="netease-controls">
             <button className="music-btn" type="button" onClick={() => playByOffset(-1)} disabled={!currentSong} aria-label="上一首">
@@ -248,7 +245,7 @@ export function NeteasePlayer() {
       <div className="player-library" inert={compact} aria-hidden={compact}><div className="player-library-inner">
       <div className="netease-tabs">
         <button aria-pressed={mode === "search"} className={mode === "search" ? "active" : ""} type="button" onClick={() => setMode("search")}>
-          <Search size={14} /> 搜索
+          搜索
         </button>
         <button
           aria-pressed={mode === "web"} className={mode === "web" ? "active" : ""}
@@ -260,7 +257,7 @@ export function NeteasePlayer() {
             }
           }}
         >
-          <ListPlus size={14} /> 网页歌单
+          网页歌单
         </button>
         <button
           aria-pressed={mode === "netease"} className={mode === "netease" ? "active" : ""}
@@ -272,9 +269,9 @@ export function NeteasePlayer() {
             }
           }}
         >
-          <Heart size={14} /> 网易云
+          网易云
         </button>
-        <button aria-pressed={mode === "queue"} className={mode === "queue" ? "active" : ""} type="button" onClick={() => setMode("queue")}><ListMusic size={14} /> 队列 {playback.queue.length || ""}</button>
+        <button aria-pressed={mode === "queue"} className={mode === "queue" ? "active" : ""} type="button" onClick={() => setMode("queue")}>队列 {playback.queue.length || ""}</button>
       </div>
 
 
@@ -286,13 +283,13 @@ export function NeteasePlayer() {
           onChange={(event) => setQuery(event.target.value)}
           placeholder={searchType === "albums" ? "搜索专辑、艺人" : "搜索歌曲、歌手"}
         />
-        <button type="submit">搜索</button>
+        <button type="submit" disabled={!query.trim()}>搜索</button>
       </form>}
 
       {mode === "search" ? (
         <div className="netease-search-types" aria-label="搜索类型">
           <button
-            className={searchType === "songs" ? "active" : ""}
+            aria-pressed={searchType === "songs"} className={searchType === "songs" ? "active" : ""}
             type="button"
             onClick={() => {
               setSearchType("songs");
@@ -300,10 +297,10 @@ export function NeteasePlayer() {
               runSearch(query, "songs").catch(() => undefined);
             }}
           >
-            <Music size={14} /> 单曲
+            单曲
           </button>
           <button
-            className={searchType === "albums" ? "active" : ""}
+            aria-pressed={searchType === "albums"} className={searchType === "albums" ? "active" : ""}
             type="button"
             onClick={() => {
               setSearchType("albums");
@@ -311,7 +308,7 @@ export function NeteasePlayer() {
               runSearch(query, "albums").catch(() => undefined);
             }}
           >
-            <Album size={14} /> 专辑
+            专辑
           </button>
         </div>
       ) : null}
@@ -488,7 +485,7 @@ export function NeteasePlayer() {
             </div>
           </div>
         ))}
-        {visibleSongs.length === 0 ? (
+        {visibleSongs.length === 0 && !(mode === "web" && !account.siteAuthenticated) && !(mode === "netease" && !playlists.length) && !(mode === "search" && searchType === "albums" && !selectedAlbum) ? (
           <div className="netease-empty">
             {mode === "web" && isWebPlaylistLoading
               ? "正在读取网页歌单。"
@@ -507,7 +504,7 @@ export function NeteasePlayer() {
       </div>
 
       </div></div>
-      <div className={`netease-status ${playback.error ? "is-error" : ""}`} role="status">{playback.error || message || (compact ? "切换详细模式可搜索歌曲、浏览歌单与队列。" : "浏览曲库不会改变当前播放队列。")}</div>
+      {(playback.error || message) && <div className={`netease-status ${playback.error ? "is-error" : ""}`} role="status">{playback.error || message}</div>}
     </DashboardCard>
   );
 }

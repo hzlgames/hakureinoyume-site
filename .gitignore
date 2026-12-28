@@ -19,3 +19,6 @@ pnpm-debug.log*
 !deploy/zju-live-subtitles.service
 
 !deploy/zju-live-subtitle-cleanup.service
+
+# Runtime uploads
+/public/backgrounds/admin-background.webp

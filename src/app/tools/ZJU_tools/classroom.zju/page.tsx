@@ -1,17 +1,18 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { Copy, ExternalLink, FileText, MonitorPlay, RefreshCcw, Search, Video, XCircle } from "lucide-react";
+import { FileText, Search, Video } from "lucide-react";
 import { DashboardCard } from "../../../_components/ui";
 import {
+  CoursePicker,
   fetchJson,
   formatFullDateTime,
   Job,
   ZjuDownloads,
   toolStatusLabel,
   toolStatusTone,
-  ZjuAuthGate,
   ZjuErrorMessage,
+  JobLog,
   ZjuMetricCard,
   ZjuStatusPill,
   ZjuToolShell
@@ -44,6 +45,7 @@ function timeAgo(seconds: number) {
 
 export default function ZjuClassroomPage() {
   const [courses, setCourses] = useState<ClassroomCourse[]>([]);
+  const [hasLoaded, setHasLoaded] = useState(false);
   const [videos, setVideos] = useState<ClassroomVideo[]>([]);
   const [jobs, setJobs] = useState<Job[]>([]);
   const [selectedCourseId, setSelectedCourseId] = useState("");
@@ -61,6 +63,7 @@ export default function ZjuClassroomPage() {
       const nextCourses = payload.courses ?? [];
       setCourses(nextCourses);
       setSelectedCourseId((current) => current || String(nextCourses[0]?.id ?? ""));
+      return nextCourses;
     } catch (loadError) {
       setError(loadError instanceof Error ? loadError.message : "课程读取失败。");
     } finally {
@@ -82,8 +85,12 @@ export default function ZjuClassroomPage() {
     setLoading("videos");
     setError("");
     try {
-      const payload = await fetchJson<{ videos?: ClassroomVideo[] }>(`/api/zju/classroom/courses/${selectedCourseId}/videos`);
+      const payload = await fetchJson<{ videos?: ClassroomVideo[] }>(
+        `/api/zju/classroom/courses/${selectedCourseId}/videos`
+      );
       setVideos(payload.videos ?? []);
+      setHasLoaded(true);
+      setQuery("");
     } catch (loadError) {
       setError(loadError instanceof Error ? loadError.message : "视频读取失败。");
     } finally {
@@ -111,11 +118,10 @@ export default function ZjuClassroomPage() {
     return videos.filter((video) => video.title.toLowerCase().includes(keyword));
   }, [videos, query]);
 
-  const selectedCourse = courses.find((course) => course.id === selectedCourseId);
-
   function selectCourse(courseId: string) {
     setSelectedCourseId(courseId);
     setVideos([]);
+    setHasLoaded(false);
     setQuery("");
   }
 
@@ -163,189 +169,182 @@ export default function ZjuClassroomPage() {
   }
 
   return (
-    <ZjuAuthGate callback="/tools/ZJU_tools/classroom.zju">
-      <ZjuToolShell
-        actions={(
-          <button className="button primary-button" disabled={!selectedCourseId || loading === "videos"} onClick={loadVideos} type="button">
-            <RefreshCcw size={18} />
-            {loading === "videos" ? "读取中" : "读取录播"}
-          </button>
-        )}
-        backHref="/tools/ZJU_tools"
-        backLabel="ZJU 工具"
-        eyebrow="智云课堂"
-        lead="读取课堂回放，按原流程导出 PPT 图片与 Markdown，可选择智云字幕或火山转写作为文档字幕。火山转写还附带 SRT / TXT，同一课节共享复用。"
-        title="课堂录播"
-      >
-        <ZjuErrorMessage message={error} />
+    <ZjuToolShell parent="zju" title="回放与转录">
+      <ZjuErrorMessage message={error} />
 
-        <div className="zju-detail-layout">
-          <div className="zju-side-stack">
-            <DashboardCard className="tool-detail-card zju-course-selector">
-              <div className="zju-card-heading">
-                <div className="card-title">
-                  <MonitorPlay size={18} />
-                  选择课程
-                </div>
-                <button className="button secondary-button compact-button" disabled={loading === "courses"} onClick={loadCourses} type="button">
-                  刷新课程
-                </button>
-              </div>
+      <div className="zju-detail-layout">
+        <div className="zju-side-stack">
+          <CoursePicker
+            courses={courses.map((c) => ({ id: c.id, name: c.title, teacher: c.teacher }))}
+            disabled={!!loading}
+            onRefresh={loadCourses}
+            onSelect={selectCourse}
+            selectedCourseId={selectedCourseId}
+          >
+            <button
+              type="button"
+              className="button primary-button"
+              disabled={!selectedCourseId || !!loading}
+              onClick={loadVideos}
+            >
+              {loading === "videos" ? "读取中…" : "读取录播"}
+            </button>
+          </CoursePicker>
+
+          <DashboardCard className="tool-detail-card zju-control-card">
+            <label className="tool-form">
+              <span>转录字幕来源</span>
               <select
                 className="tool-select"
-                disabled={loading === "courses" || courses.length === 0}
-                onChange={(event) => selectCourse(event.target.value)}
-                value={selectedCourseId}
+                aria-label="转录字幕来源"
+                value={provider}
+                onChange={(event) => setProvider(event.target.value as "zhiyun" | "volcengine")}
               >
-                {courses.length === 0 ? <option value="">暂无课程</option> : null}
-                {courses.map((course) => (
-                  <option key={course.id} value={course.id}>
-                    {course.title}
-                  </option>
-                ))}
+                <option value="zhiyun">智云课堂原有字幕</option>
+                <option value="volcengine">火山引擎转写字幕</option>
               </select>
-              <label className="tool-form"><span>或手动输入课程 ID</span><input aria-label="手动输入课程 ID" value={selectedCourseId} onChange={(event) => selectCourse(event.target.value.trim())} /></label>
-              {selectedCourse ? (
-                <dl className="zju-course-facts">
-                  <div>
-                    <dt>授课教师</dt>
-                    <dd>{selectedCourse.teacher || "未提供"}</dd>
-                  </div>
-                  <div>
-                    <dt>课程 ID</dt>
-                    <dd>{selectedCourse.id}</dd>
-                  </div>
-                </dl>
-              ) : (
-                <p className="tool-empty">点击刷新课程后选择一门课程。</p>
-              )}
-            </DashboardCard>
-
-            <DashboardCard className="tool-detail-card zju-control-card">
-              <label className="tool-form">
-                <span>转录字幕来源</span>
-                <select className="tool-select" aria-label="转录字幕来源" value={provider} onChange={event => setProvider(event.target.value as "zhiyun" | "volcengine")}>
-                  <option value="zhiyun">智云课堂原有字幕</option>
-                  <option value="volcengine">火山引擎转写字幕</option>
-                </select>
-              </label>
-              <p className="tool-account-meta">{provider === "zhiyun" ? "直接使用智云已有字幕，导出 PPT 图片和 Markdown 文档。下载包保留两天，请及时保存。" : "使用 AI 转写字幕，导出 PPT 图片、Markdown 文档及 SRT/TXT。字幕长期保存，下载包保留两天。首次转写需要等待，并消耗识别额度。"}</p>
-              <label className="zju-search-field">
-                <Search size={16} />
-                <input
-                  onChange={(event) => setQuery(event.target.value)}
-                  placeholder="搜索录播标题"
-                  type="search"
-                  value={query}
-                />
-              </label>
-            </DashboardCard>
-          </div>
-
-          <div className="zju-detail-main">
-            <div className="zju-metric-grid">
-              <ZjuMetricCard detail="当前课程录播" label="录播数" value={videos.length} />
-              <ZjuMetricCard detail="可复制回放链接" label="可播放" value={videos.filter((video) => video.playbackUrl).length} />
-              <ZjuMetricCard detail="最近的转录任务" label="转录任务" value={jobs.length} />
-            </div>
-
-            <DashboardCard className="tool-detail-card">
-              <div className="zju-card-heading">
-                <div className="card-title">
-                  <Video size={18} />
-                  录播列表
-                </div>
-                <ZjuStatusPill tone="muted">{filteredVideos.length} / {videos.length}</ZjuStatusPill>
-              </div>
-              <div className="zju-material-list">
-                {filteredVideos.length === 0 ? (
-                  <p className="tool-empty">{loading === "videos" ? "正在读取录播..." : "读取录播后即可复制链接或导出转录。"}</p>
-                ) : null}
-                {filteredVideos.map((video, index) => (
-                  <div
-                    className="zju-activity-row zju-replay-row"
-                    key={video.subId}
-                    style={{ animationDelay: `${Math.min(index * 28, 320)}ms` }}
-                  >
-                    <span className="zju-activity-icon">
-                      <Video size={18} />
-                    </span>
-                    <div className="zju-activity-body">
-                      <strong>{video.title}</strong>
-                      <div className="zju-tag-row">
-                        <span>{timeAgo(video.startAt)}</span>
-                        {video.playbackUrl ? null : <span>无回放链接</span>}
-                      </div>
-                    </div>
-                    <div className="zju-replay-actions">
-                      {video.playbackUrl ? (
-                        <>
-                          <button
-                            className="button secondary-button compact-button"
-                            onClick={() => copyUrl(video.playbackUrl as string, video.subId)}
-                            type="button"
-                          >
-                            <Copy size={15} />
-                            {copied === video.subId ? "已复制" : "复制链接"}
-                          </button>
-                          <a className="icon-action-button" href={video.playbackUrl} rel="noreferrer" target="_blank" title="在新标签打开">
-                            <ExternalLink size={16} />
-                          </a>
-                        </>
-                      ) : null}
-                      <button
-                        className="button secondary-button compact-button"
-                        disabled={loading === `transcript-${video.subId}`}
-                        onClick={() => exportTranscript(video)}
-                        type="button"
-                      >
-                        <FileText size={15} />
-                        {loading === `transcript-${video.subId}` ? "创建中" : "导出转录"}
-                      </button>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </DashboardCard>
-
-            <DashboardCard className="tool-detail-card">
-              <div className="zju-card-heading">
-                <div className="card-title">
-                  <FileText size={18} />
-                  转录任务
-                </div>
-                <button className="icon-action-button" onClick={() => void loadJobs()} title="刷新任务" type="button">
-                  <RefreshCcw size={17} />
-                </button>
-              </div>
-              <div className="zju-job-list">
-                {jobs.length === 0 ? <p className="tool-empty">暂无转录任务。</p> : null}
-                {jobs.map((job) => {
-                  const active = ["queued", "running"].includes(job.status);
-                  return (
-                    <div className="zju-job" key={job.id}>
-                      <div className="zju-job-header">
-                        <div>
-                          <ZjuStatusPill tone={toolStatusTone(job.status)}>{toolStatusLabel(job.status)}</ZjuStatusPill>
-                          <span>{formatFullDateTime(job.createdAt)}</span>
-                        </div>
-                        {active ? (
-                          <button className="icon-action-button" onClick={() => void cancelJob(job.id)} title="中止我的转录请求" aria-label="中止我的转录请求" type="button">
-                            <XCircle size={17} />
-                          </button>
-                        ) : null}
-                      </div>
-                      <pre>{job.logs || job.error || "等待开始..."}</pre>
-                      {job.error && job.logs ? <p className="zju-job-error">{job.error}</p> : null}
-                      <ZjuDownloads job={job} />
-                    </div>
-                  );
-                })}
-              </div>
-            </DashboardCard>
-          </div>
+            </label>
+            <p className="tool-account-meta">
+              {provider === "zhiyun"
+                ? "导出 PPT 图片和 Markdown，保留两天。"
+                : "首次转写消耗识别额度。额外导出 SRT / TXT，字幕长期保存，下载包保留两天。"}
+            </p>
+            <label className="zju-search-field">
+              <Search size={16} />
+              <input
+                onChange={(event) => setQuery(event.target.value)}
+                aria-label="搜索录播标题"
+                placeholder="搜索录播标题"
+                type="search"
+                value={query}
+              />
+            </label>
+          </DashboardCard>
         </div>
-      </ZjuToolShell>
-    </ZjuAuthGate>
+
+        <div className="zju-detail-main">
+          <div className="zju-metric-grid">
+            <ZjuMetricCard detail="当前课程录播" label="录播数" value={videos.length} />
+            <ZjuMetricCard
+              detail="可复制回放链接"
+              label="可播放"
+              value={videos.filter((video) => video.playbackUrl).length}
+            />
+            <ZjuMetricCard detail="最近的转录任务" label="转录任务" value={jobs.length} />
+          </div>
+
+          <DashboardCard className="tool-detail-card">
+            <div className="zju-card-heading">
+              <div className="card-title">
+                <Video size={18} />
+                录播列表
+              </div>
+              <ZjuStatusPill tone="muted">
+                {filteredVideos.length} / {videos.length}
+              </ZjuStatusPill>
+            </div>
+            <div className="zju-material-list">
+              {filteredVideos.length === 0 ? (
+                <p className="tool-empty">
+                  {loading === "videos"
+                    ? "正在读取录播..."
+                    : !hasLoaded
+                      ? "选择课程后读取录播"
+                      : query
+                        ? "没有匹配的录播"
+                        : "此课程暂无录播"}
+                </p>
+              ) : null}
+              {filteredVideos.map((video, index) => (
+                <div
+                  className="zju-activity-row zju-replay-row"
+                  key={video.subId}
+                  style={{ animationDelay: `${Math.min(index * 28, 320)}ms` }}
+                >
+                  <div className="zju-activity-body">
+                    <strong>{video.title}</strong>
+                    <div className="zju-tag-row">
+                      <span>{timeAgo(video.startAt)}</span>
+                      {video.playbackUrl ? null : <span>无回放链接</span>}
+                    </div>
+                  </div>
+                  <div className="zju-replay-actions">
+                    {video.playbackUrl ? (
+                      <>
+                        <button
+                          className="button secondary-button compact-button"
+                          onClick={() => copyUrl(video.playbackUrl as string, video.subId)}
+                          type="button"
+                        >
+                          {copied === video.subId ? "已复制" : "复制链接"}
+                        </button>
+                        <a
+                          className="button secondary-button compact-button"
+                          href={video.playbackUrl}
+                          rel="noreferrer"
+                          target="_blank"
+                          title="在新标签打开"
+                        >
+                          播放
+                        </a>
+                      </>
+                    ) : null}
+                    <button
+                      className="button secondary-button compact-button"
+                      disabled={!!loading}
+                      onClick={() => exportTranscript(video)}
+                      type="button"
+                    >
+                      {loading === `transcript-${video.subId}` ? "创建中" : "导出转录"}
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </DashboardCard>
+
+          <DashboardCard className="tool-detail-card">
+            <div className="zju-card-heading">
+              <div className="card-title">
+                <FileText size={18} />
+                转录任务
+              </div>
+              <button className="button secondary-button compact-button" onClick={() => void loadJobs()} type="button">
+                刷新任务
+              </button>
+            </div>
+            <div className="zju-job-list">
+              {jobs.length === 0 ? <p className="tool-empty">暂无转录任务。</p> : null}
+              {jobs.map((job) => {
+                const active = ["queued", "running"].includes(job.status);
+                return (
+                  <div className="zju-job" key={job.id}>
+                    <div className="zju-job-header">
+                      <div>
+                        <ZjuStatusPill tone={toolStatusTone(job.status)}>{toolStatusLabel(job.status)}</ZjuStatusPill>
+                        <span>{formatFullDateTime(job.createdAt)}</span>
+                      </div>
+                      {active ? (
+                        <button
+                          className="button secondary-button compact-button"
+                          onClick={() => void cancelJob(job.id)}
+                          title="中止我的转录请求"
+                          aria-label="中止我的转录请求"
+                          type="button"
+                        >
+                          中止转录
+                        </button>
+                      ) : null}
+                    </div>
+                    <JobLog job={job} />
+                    <ZjuDownloads job={job} />
+                  </div>
+                );
+              })}
+            </div>
+          </DashboardCard>
+        </div>
+      </div>
+    </ZjuToolShell>
   );
 }

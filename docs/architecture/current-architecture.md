@@ -5,7 +5,7 @@
 - Next.js App Router，源码入口在 `src/app`。
 - React Client Component 承载首页交互、账号表单、后台表格、canvas 裁切和小宠物拖动。
 - TypeScript 严格模式，路径解析使用 `moduleResolution: bundler`。
-- 样式主要集中在 `src/app/globals.css`，少量动态主题变量来自 `src/app/site-theme.ts`。
+- 主题变量、公共布局和响应式样式在 `src/app/globals.css`，验证器专用样式在 `src/app/tools/2fa/two-factor.module.css`。
 - 图标使用 `lucide-react`，图片使用 `next/image` 或静态 public 资源。
 - Better Auth 提供账号、会话、邮箱验证、密码重置和管理员插件。
 - Prisma 7 + PostgreSQL 存储用户、会话、账号、验证 token、管理员审计日志、网易云账号/网页歌单和 ZJU 工具数据。
@@ -23,7 +23,7 @@
 - Web UI：`src/app/page.tsx` 渲染首页，实际交互在 `src/app/home-experience.tsx`。
 - Auth UI：`/login`、`/register`、`/forgot-password`、`/reset-password` 处理账号登录、注册和密码重置。
 - Admin UI：`src/app/admin/page.tsx` 管理当前账号信息、背景图预览/裁切/保存/重置、用户列表、角色、停用、会话撤销和密码重置。
-- Tools UI：`/tools` 提供工具入口；`/tools/ZJU_tools` 管理用户级 ZJU 凭据并按服务分组展示工具索引；学在浙大（`courses.zju`：待办、成绩、资料下载、自动刷课、测验答案）、智云课堂（`classroom.zju`：录播回放与转录）、图书馆（`lib.zju`：借阅续借）、WebPlus（`webplus.zju`：通知存档）各有独立工具页面。
+- Tools UI 由 `/tools` 分发到 ZJU 合集和 2FA。ZJU 目录按学在浙大、智云课堂、教务与校园分组。每个工具都有独立地址和返回上级目录的入口。
 - API Routes：`src/app/api/**/route.ts` 提供 Better Auth、后台用户管理、背景图、天气、节日日历、网易云音乐代理和 ZJU 工具接口。
 - Data Layer：`prisma/schema.prisma` 定义 PostgreSQL schema，`src/lib/prisma.ts` 创建 Prisma client。
 - Static Assets：`public/` 存放背景图、小宠物 spritesheet 和其他静态资源。
@@ -31,12 +31,14 @@
 
 ### Component
 
-- `src/app/_components/site-header.tsx`：根布局共享导航，读取会话、控制全站主题和导航面板；主题脚本在根布局中避免首次绘制闪烁。
+- `src/app/_components/site-header.tsx` 提供导航、页面和工具搜索、主题及账号菜单。根布局在首次绘制前恢复主题，并提供跳过导航的链接。
+- `src/app/tools/catalog.ts` 定义工具目录与快捷入口，`src/app/tools/_components.tsx` 提供通用标题、返回路径和分组。
+- `src/app/tools/ZJU_tools/template.tsx` 在进入工具时先检查会话和 ZJU 账号，验证通过后再挂载工具及数据请求。API 仍独立检查会话、账号与资源归属。
 - `src/app/_components/ui.tsx`：轻量 UI primitives，包括 `GlassPanel`、`DashboardCard`、`CardHeader`、`ProgressBar`。
 - `src/app/_components/auth/auth-shell.tsx`：账号页面共享布局。
 - `src/app/_components/interactive-mascot.tsx`：客户端小宠物组件，管理动画帧、拖动、悬停、点击、降级动效和视口约束。
 - `src/app/_components/netease-player.tsx`：网易云播放器视图；`music/use-account.ts` 管理站内会话与二维码生命周期，`music/use-library.ts` 管理曲库请求与写入，`music/use-playback.ts` 连接独立的 `src/lib/music-playback.ts` 音频控制器。浏览列表与播放队列互不改写。
-- `src/app/site-theme.ts`：站点名、背景选项、CSS 变量集合和自定义背景封装，当前主要供后台背景管理页使用；全站明暗主题由共享 `SiteHeader` 管理，写入根节点 `data-theme` 并持久化。
+- `src/app/site-theme.ts` 提供站名与 `BackgroundResponse` 响应类型。主题选择与用户上传的首页图片独立生效。
 - `src/lib/auth.ts`：Better Auth 配置，接入 Prisma adapter、邮箱密码登录、邮箱验证、密码重置和 admin 插件。
 - `src/lib/auth-client.ts`：浏览器端 Better Auth client。
 - `src/lib/admin.ts`：读取当前 session，提供 `requireAdmin()` 和 `auditAdminAction()`。
@@ -64,8 +66,8 @@
 - `/forgot-password`：发起密码重置邮件。
 - `/reset-password`：使用 token 设置新密码。
 - `/tools`：工具箱入口页。
-- `/tools/2fa`：用户独立的 2FA 验证器，实时 TOTP、密钥查看、批量迁移导入及删除。
-- `/tools/ZJU_tools`：ZJU 工具合集页，验证、保存或删除当前用户的 ZJU 学号、密码和可选 Pintia Cookie；已保存账号可保留旧密码更新资料或清除 Pintia Cookie。未验证时仅居中显示账号表单；验证后默认仅居中显示工具列表，左侧悬浮按钮可展开或收起账号设置，桌面展开为双栏、手机纵向排列。工具列表显示按服务分组（学在浙大 / 智云课堂 / 图书馆 / WebPlus）的工具索引。
+- `/tools/2fa` 支持访客在本机临时生成 TOTP，登录后可管理自己的验证器账号、查看密钥、批量导入及删除。
+- `/tools/ZJU_tools` 提供公开工具目录。登录后可验证、更新或移除自己的 ZJU 账号及可选 Pintia Cookie，已验证时通过标题旁的账号设置进入表单。具体工具允许在目标页完成验证。
 - `/tools/ZJU_tools/courses.zju`：学在浙大工具索引页，需要当前用户已有通过验证的 ZJU 账号。
 - `/tools/ZJU_tools/courses.zju/todos`：待办中心，读取学在浙大与可选 Pintia 待办。
 - `/tools/ZJU_tools/courses.zju/scores`：成绩查询，按课程读取作业和考试分数。
@@ -82,7 +84,7 @@
 - `POST /api/admin/users/[userId]/ban`：管理员停用或恢复用户；停用时撤销该用户现有会话。
 - `DELETE /api/admin/users/[userId]/sessions`：管理员撤销用户全部会话。
 - `POST /api/admin/users/[userId]/password`：管理员为用户重置密码。
-- `GET /api/background`：返回当前自定义背景图元信息。
+- `GET /api/background` 返回 `custom` 元信息或空值。其 `src` 为 `/api/background?image=<mtime>`，服务端从固定路径读取 WebP，缺失时返回 404。
 - `POST /api/background`：管理员上传 webp data URL，写入 `public/backgrounds/admin-background.webp`。
 - `DELETE /api/background`：管理员删除自定义背景图。
 - `GET /api/weather`：返回指定经纬度或默认上海位置的当前天气。
@@ -124,7 +126,7 @@
 - ZJU 凭据存储在 `ZjuAccount`，学号明文用于识别，密码和 Pintia Cookie 使用 AES-256-GCM 加密，默认使用 `ZJU_ACCOUNT_SECRET`，未设置时回退 `BETTER_AUTH_SECRET`。保存时会用同一组学号密码尝试多个 `courses.zju` 请求，任意请求成功后更新 `lastValidatedAt`；用户删除或修改账号前，`lastValidatedAt` 作为已验证状态。
 - ZJU 工具任务存储在 `ZjuToolJob`，记录输入、输出、日志、状态、退出码和用户专属工作目录。资料下载、课堂转录（Markdown 与 PPT 截图）和 WebPlus 存档（HTML 与附件）的产物默认写入 `.data/zju-tools/<userId>/<jobId>/`，可通过 `ZJU_TOOL_DATA_DIR` 覆盖根目录；测验答案任务也导出 HTML；自动刷课只产出日志与结构化输出。
 - `ADMIN_EMAILS` 中的邮箱在用户创建前 hook 中自动获得 `admin` 角色。
-- 首页主题状态目前为浏览器内 React state，并写入 `data-theme` 切换 light/dark CSS 背景。后台会写入 `localStorage` 的背景选择 key，但首页当前未读取该 key。
+- 全站主题使用 `localStorage` 中的 `hakurei-color-mode`，通过根节点 `data-theme` 切换。首页在图片解码成功后才应用自定义背景，离开页面时清理。
 
 ## 关键约束
 

@@ -1,37 +1,13 @@
 "use client";
 
 import Link from "next/link";
-import type { CSSProperties, ChangeEvent, FormEvent } from "react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import {
-  Ban,
-  CheckCircle2,
-  ImagePlus,
-  KeyRound,
-  LogOut,
-  RefreshCcw,
-  RotateCcw,
-  Search,
-  Shield,
-  ShieldCheck,
-  Upload,
-  Users
-} from "lucide-react";
-import {
-  applyThemeVars,
-  backgrounds,
-  createCustomBackground,
-  siteName,
-  storageKeys
-} from "../site-theme";
+import type { ChangeEvent, FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { RefreshCcw, Search, Upload } from "lucide-react";
+import { PasswordInput } from "../_components/auth/password-input";
 import { signOut, useSession } from "../../lib/auth-client";
 
-type PublicBackgroundResponse = {
-  custom: {
-    src: string;
-    updatedAt?: string;
-  } | null;
-};
+import type { BackgroundResponse } from "../site-theme";
 
 type AdminUser = {
   id: string;
@@ -142,8 +118,7 @@ export default function AdminPage() {
   const [offsetY, setOffsetY] = useState(0);
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState("");
-  const [serverBackground, setServerBackground] =
-    useState<PublicBackgroundResponse["custom"]>(null);
+  const [serverBackground, setServerBackground] = useState<BackgroundResponse["custom"]>(null);
   const [usersPayload, setUsersPayload] = useState<UsersResponse | null>(null);
   const [userSearch, setUserSearch] = useState("");
   const [page, setPage] = useState(1);
@@ -152,55 +127,59 @@ export default function AdminPage() {
 
   const isAdmin = session?.user.role === "admin";
 
-  const activeBackground = useMemo(() => {
-    if (serverBackground?.src) {
-      return createCustomBackground(serverBackground.src);
-    }
-
-    return backgrounds[0];
-  }, [serverBackground]);
-
-  useEffect(() => {
-    applyThemeVars(activeBackground.theme);
-  }, [activeBackground]);
+  const [section, setSection] = useState("账号管理");
+  const [mutating, setMutating] = useState(false);
+  const [passwordUser, setPasswordUser] = useState<AdminUser | null>(null);
+  const [newPassword, setNewPassword] = useState("");
+  const [userError, setUserError] = useState("");
+  const dialog = useRef<HTMLDialogElement>(null);
+  const requestNumber = useRef(0);
 
   useEffect(() => {
     fetch("/api/background", { cache: "no-store" })
       .then((response) => response.json())
-      .then((payload: PublicBackgroundResponse) => setServerBackground(payload.custom))
+      .then((payload: BackgroundResponse) => setServerBackground(payload.custom))
       .catch(() => undefined);
   }, []);
 
-  const loadUsers = useCallback(async (nextPage: number, search: string) => {
-    if (!isAdmin) {
-      return;
-    }
-
-    setUsersLoading(true);
-    setUserNotice("");
-
-    const params = new URLSearchParams({
-      page: String(nextPage)
-    });
-
-    if (search.trim()) {
-      params.set("search", search.trim());
-    }
-
-    try {
-      const response = await fetch(`/api/admin/users?${params.toString()}`, { cache: "no-store" });
-
-      if (!response.ok) {
-        throw new Error("load_users_failed");
+  const loadUsers = useCallback(
+    async (nextPage: number, search: string) => {
+      if (!isAdmin) {
+        return;
       }
 
-      setUsersPayload(await response.json() as UsersResponse);
-    } catch {
-      setUserNotice("账号数据加载失败。");
-    } finally {
-      setUsersLoading(false);
-    }
-  }, [isAdmin]);
+      const request = ++requestNumber.current;
+      setUsersLoading(true);
+      setUserError("");
+      setUserNotice("");
+
+      const params = new URLSearchParams({
+        page: String(nextPage)
+      });
+
+      if (search.trim()) {
+        params.set("search", search.trim());
+      }
+
+      try {
+        const response = await fetch(`/api/admin/users?${params.toString()}`, { cache: "no-store" });
+
+        if (!response.ok) {
+          throw new Error("load_users_failed");
+        }
+
+        const payload: UsersResponse = await response.json();
+        if (request !== requestNumber.current) return false;
+        setUsersPayload(payload);
+        return true;
+      } catch {
+        if (request === requestNumber.current) setUserError("账号数据加载失败。");
+      } finally {
+        if (request === requestNumber.current) setUsersLoading(false);
+      }
+    },
+    [isAdmin]
+  );
 
   useEffect(() => {
     if (isAdmin) {
@@ -241,6 +220,7 @@ export default function AdminPage() {
 
   function handleFileChange(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
+    event.target.value = "";
 
     if (!file) {
       return;
@@ -295,9 +275,9 @@ export default function AdminPage() {
         throw new Error("upload_failed");
       }
 
-      const payload = (await response.json()) as PublicBackgroundResponse;
+      const payload = (await response.json()) as BackgroundResponse;
       setServerBackground(payload.custom);
-      window.localStorage.setItem(storageKeys.selectedBackground, "custom");
+
       setNotice("背景图已保存。");
       loadUsers(page, userSearch);
     } catch {
@@ -308,6 +288,7 @@ export default function AdminPage() {
   }
 
   async function handleResetBackground() {
+    if (!window.confirm("删除自定义背景，恢复默认的日间和夜间背景？")) return;
     setSaving(true);
     setNotice("");
 
@@ -319,7 +300,9 @@ export default function AdminPage() {
       }
 
       setServerBackground(null);
-      window.localStorage.setItem(storageKeys.selectedBackground, backgrounds[0].id);
+      setSourceImage(null);
+      setFileName("");
+
       setNotice("已恢复预设背景。");
       loadUsers(page, userSearch);
     } catch {
@@ -336,20 +319,24 @@ export default function AdminPage() {
   }
 
   async function mutateUser(path: string, init: RequestInit, success: string) {
+    if (mutating) return;
+    setMutating(true);
     setUserNotice("");
-    const response = await fetch(path, init);
-
-    if (!response.ok) {
-      setUserNotice("操作失败，请刷新后重试。");
-      return;
+    setUserError("");
+    try {
+      const response = await fetch(path, init);
+      if (!response.ok) throw new Error();
+      if (await loadUsers(page, userSearch)) setUserNotice(success);
+    } catch {
+      setUserError("操作失败，请刷新后重试。");
+    } finally {
+      setMutating(false);
     }
-
-    setUserNotice(success);
-    await loadUsers(page, userSearch);
   }
 
   async function updateRole(user: AdminUser) {
     const nextRole = user.role === "admin" ? "user" : "admin";
+    if (!window.confirm(`确定将 ${user.email} 设为${roleLabel(nextRole)}？`)) return;
 
     await mutateUser(
       `/api/admin/users/${user.id}/role`,
@@ -363,6 +350,8 @@ export default function AdminPage() {
   }
 
   async function toggleBan(user: AdminUser) {
+    if (!window.confirm(user.banned ? `恢复 ${user.email} 的登录权限？` : `停用 ${user.email} 并撤销现有会话？`))
+      return;
     await mutateUser(
       `/api/admin/users/${user.id}/ban`,
       {
@@ -378,20 +367,16 @@ export default function AdminPage() {
   }
 
   async function revokeSessions(user: AdminUser) {
-    await mutateUser(
-      `/api/admin/users/${user.id}/sessions`,
-      { method: "DELETE" },
-      "该用户会话已撤销。"
-    );
+    if (!window.confirm(`让 ${user.email} 在所有设备上退出登录？`)) return;
+    await mutateUser(`/api/admin/users/${user.id}/sessions`, { method: "DELETE" }, "该用户会话已撤销。");
   }
 
-  async function resetPassword(user: AdminUser) {
-    const password = window.prompt(`为 ${user.email} 设置新密码，至少 8 位。`);
-
-    if (!password) {
-      return;
-    }
-
+  async function resetPassword(event: FormEvent) {
+    event.preventDefault();
+    if (!passwordUser || mutating) return;
+    const user = passwordUser;
+    const password = newPassword;
+    dialog.current?.close();
     await mutateUser(
       `/api/admin/users/${user.id}/password`,
       {
@@ -408,337 +393,352 @@ export default function AdminPage() {
     loadUsers(nextPage, userSearch);
   }
 
-  const pageStyle = {
-    "--hero-background": `url(${activeBackground.src})`,
-    "--theme-accent": activeBackground.accent,
-    ...activeBackground.theme
-  } as CSSProperties;
-
   return (
-    <div className="home-scene admin-scene" style={pageStyle}>
-      <div className="ambient-layer" aria-hidden="true">
-        <span className="spell-ring spell-ring-one" />
-        <span className="spell-ring spell-ring-two" />
-        <span className="spell-ring spell-ring-three" />
-        <span className="energy-ribbon energy-ribbon-one" />
-        <span className="energy-ribbon energy-ribbon-two" />
-        <span className="ofuda ofuda-one" />
-        <span className="petal petal-one" />
-        <span className="danmaku danmaku-one" />
+    <main className="admin-shell" aria-labelledby="admin-title">
+      <div className="admin-heading">
+        <h1 id="admin-title">管理后台</h1>
+        {isAdmin && <span>{session?.user.email}</span>}
       </div>
-
-      <section className="admin-shell" aria-labelledby="admin-title">
-        <div className="section-heading admin-heading">
-          <p className="eyebrow">{siteName}</p>
-          <h1 id="admin-title">管理后台</h1>
-          <p>账号、会话与站点背景管理</p>
+      {isPending ? (
+        <div className="portal-card admin-card">
+          <h2>正在校验</h2>
         </div>
-
-        {isPending ? (
-          <div className="portal-card admin-card">
-            <p>Session</p>
-            <h2>正在校验</h2>
-          </div>
-        ) : !session ? (
-          <div className="portal-card admin-card auth-required-card">
-            <Shield size={28} />
-            <h2>需要登录</h2>
-            <p>管理员后台已迁移到正式账号系统。</p>
-            <Link className="button primary-button" href="/login?callback=/admin">
-              登录
+      ) : !session ? (
+        <div className="portal-card admin-card auth-required-card">
+          <h2>需要登录</h2>
+          <p>请使用管理员账号登录。</p>
+          <Link className="button primary-button" href="/login?callback=/admin">
+            登录
+          </Link>
+        </div>
+      ) : !isAdmin ? (
+        <div className="portal-card admin-card auth-required-card">
+          <h2>无管理员权限</h2>
+          <p>当前账号没有访问后台的权限。</p>
+          <div className="admin-actions">
+            <Link className="button primary-button" href="/">
+              返回首页
             </Link>
+            <button className="button ghost-button" onClick={handleLogout} type="button">
+              退出登录
+            </button>
           </div>
-        ) : !isAdmin ? (
-          <div className="portal-card admin-card auth-required-card">
-            <Ban size={28} />
-            <h2>无管理员权限</h2>
-            <p>当前账号没有访问后台的权限。</p>
-            <div className="admin-actions">
-              <Link className="button primary-button" href="/">
-                返回首页
-              </Link>
-              <button className="button ghost-button" onClick={handleLogout} type="button">
-                退出登录
+        </div>
+      ) : (
+        <div className="admin-dashboard">
+          <div className="admin-sections glass-panel" role="group" aria-label="后台功能">
+            {["账号管理", "背景设置", "操作记录"].map((label) => (
+              <button key={label} type="button" aria-pressed={section === label} onClick={() => setSection(label)}>
+                {label}
               </button>
-            </div>
+            ))}
           </div>
-        ) : (
-          <div className="admin-dashboard">
-            <div className="admin-toolbar portal-card">
-              <div>
-                <p>Signed in</p>
-                <h2>{session.user.name}</h2>
-                <span>{session.user.email}</span>
-              </div>
-              <div className="admin-toolbar-actions">
-                <Link className="button ghost-button" href="/">
-                  返回首页
-                </Link>
-                <button className="button ghost-button" onClick={handleLogout} type="button">
-                  <LogOut size={16} />
-                  退出
-                </button>
-              </div>
-            </div>
-
-            <div className="admin-grid">
-              <section className="portal-card admin-card crop-card" aria-label="背景图裁切">
-                <div className="card-title-row">
-                  <div>
-                    <p>Background</p>
-                    <h2>更换背景图</h2>
-                  </div>
-                  <ImagePlus size={22} />
-                </div>
-
-                <label className="file-drop">
-                  <input
-                    accept="image/avif,image/jpeg,image/png,image/webp"
-                    onChange={handleFileChange}
-                    type="file"
-                  />
-                  <Upload size={18} />
-                  <span>{fileName || "选择图片"}</span>
-                </label>
-
-                <div className="crop-preview">
-                  {sourceImage ? (
-                    <canvas ref={previewRef} />
-                  ) : (
-                    <div className="empty-preview">16:10</div>
-                  )}
-                </div>
-
-                <div className="control-grid">
-                  <label>
-                    <span>缩放</span>
-                    <input
-                      max="2.2"
-                      min="1"
-                      onChange={(event) => setZoom(Number(event.target.value))}
-                      step="0.01"
-                      type="range"
-                      value={zoom}
-                    />
-                  </label>
-                  <label>
-                    <span>水平</span>
-                    <input
-                      max="50"
-                      min="-50"
-                      onChange={(event) => setOffsetX(Number(event.target.value))}
-                      step="1"
-                      type="range"
-                      value={offsetX}
-                    />
-                  </label>
-                  <label>
-                    <span>垂直</span>
-                    <input
-                      max="50"
-                      min="-50"
-                      onChange={(event) => setOffsetY(Number(event.target.value))}
-                      step="1"
-                      type="range"
-                      value={offsetY}
-                    />
-                  </label>
-                </div>
-
-                <div className="admin-actions">
-                  <button
-                    className="button primary-button"
-                    disabled={saving || !sourceImage}
-                    onClick={handleSaveBackground}
-                    type="button"
-                  >
-                    {saving ? "保存中" : "保存背景"}
-                  </button>
-                  <button
-                    className="button ghost-button"
-                    disabled={saving}
-                    onClick={handleResetBackground}
-                    type="button"
-                  >
-                    <RotateCcw size={16} />
-                    恢复预设
-                  </button>
-                </div>
-
-                {notice ? <p className="admin-notice">{notice}</p> : null}
-              </section>
-
-              <aside className="portal-card admin-card admin-status">
-                <p>Current</p>
-                <h2>{serverBackground ? "自定义背景已启用" : "当前使用预设背景"}</h2>
-                <dl>
-                  <div>
-                    <dt>输出比例</dt>
-                    <dd>16:10</dd>
-                  </div>
-                  <div>
-                    <dt>输出尺寸</dt>
-                    <dd>
-                      {outputWidth} x {outputHeight}
-                    </dd>
-                  </div>
-                  <div>
-                    <dt>认证系统</dt>
-                    <dd>Better Auth</dd>
-                  </div>
-                </dl>
-              </aside>
-            </div>
-
-            <section className="portal-card admin-card users-card">
+          <div className="admin-grid" hidden={section !== "背景设置"}>
+            <section className="portal-card admin-card crop-card" aria-label="背景图裁切">
               <div className="card-title-row">
                 <div>
-                  <p>Accounts</p>
-                  <h2>账号后台</h2>
+                  <h2>更换首页背景</h2>
                 </div>
-                <Users size={22} />
               </div>
 
-              <form className="admin-search" onSubmit={submitSearch}>
-                <Search size={18} />
-                <input
-                  onChange={(event) => setUserSearch(event.target.value)}
-                  placeholder="搜索邮箱或昵称"
-                  type="search"
-                  value={userSearch}
-                />
-                <button className="button ghost-button" disabled={usersLoading} type="submit">
-                  搜索
-                </button>
+              <label className="file-drop">
+                <input accept="image/avif,image/jpeg,image/png,image/webp" onChange={handleFileChange} type="file" />
+                <Upload size={18} />
+                <span>{fileName || "选择图片"}</span>
+              </label>
+
+              <div className="crop-preview">
+                {sourceImage ? <canvas ref={previewRef} /> : <div className="empty-preview">16:10</div>}
+              </div>
+
+              <div className="control-grid" hidden={!sourceImage}>
+                <label>
+                  <span>缩放</span>
+                  <input
+                    max="2.2"
+                    min="1"
+                    onChange={(event) => setZoom(Number(event.target.value))}
+                    step="0.01"
+                    type="range"
+                    value={zoom}
+                  />
+                </label>
+                <label>
+                  <span>水平</span>
+                  <input
+                    max="50"
+                    min="-50"
+                    onChange={(event) => setOffsetX(Number(event.target.value))}
+                    step="1"
+                    type="range"
+                    value={offsetX}
+                  />
+                </label>
+                <label>
+                  <span>垂直</span>
+                  <input
+                    max="50"
+                    min="-50"
+                    onChange={(event) => setOffsetY(Number(event.target.value))}
+                    step="1"
+                    type="range"
+                    value={offsetY}
+                  />
+                </label>
+              </div>
+
+              <div className="admin-actions">
                 <button
-                  className="icon-button compact"
-                  disabled={usersLoading}
-                  onClick={() => loadUsers(page, userSearch)}
+                  className="button primary-button"
+                  disabled={saving || !sourceImage}
+                  onClick={handleSaveBackground}
                   type="button"
                 >
-                  <RefreshCcw size={16} />
+                  {saving ? "保存中" : "保存背景"}
                 </button>
-              </form>
-
-              {userNotice ? <p className="admin-notice">{userNotice}</p> : null}
-
-              <div className="admin-table-wrap">
-                <table className="admin-table">
-                  <thead>
-                    <tr>
-                      <th>账号</th>
-                      <th>验证</th>
-                      <th>角色</th>
-                      <th>状态</th>
-                      <th>会话</th>
-                      <th>创建</th>
-                      <th>操作</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {usersPayload?.users.map((user) => (
-                      <tr key={user.id}>
-                        <td>
-                          <strong>{user.name}</strong>
-                          <span>{user.email}</span>
-                        </td>
-                        <td>
-                          <span className={`status-pill ${user.emailVerified ? "ok" : "muted"}`}>
-                            {user.emailVerified ? <CheckCircle2 size={14} /> : null}
-                            {user.emailVerified ? "已验证" : "未验证"}
-                          </span>
-                        </td>
-                        <td>
-                          <span className={`status-pill ${user.role === "admin" ? "admin" : "muted"}`}>
-                            {user.role === "admin" ? <ShieldCheck size={14} /> : null}
-                            {roleLabel(user.role)}
-                          </span>
-                        </td>
-                        <td>
-                          <span className={`status-pill ${user.banned ? "danger" : "ok"}`}>
-                            {user.banned ? "已停用" : "正常"}
-                          </span>
-                        </td>
-                        <td>{user._count.sessions}</td>
-                        <td>{formatDate(user.createdAt)}</td>
-                        <td>
-                          <div className="table-actions">
-                            <button onClick={() => updateRole(user)} type="button">
-                              {user.role === "admin" ? "设为用户" : "设为管理员"}
-                            </button>
-                            <button onClick={() => toggleBan(user)} type="button">
-                              {user.banned ? "恢复" : "停用"}
-                            </button>
-                            <button onClick={() => revokeSessions(user)} type="button">
-                              撤销会话
-                            </button>
-                            <button onClick={() => resetPassword(user)} type="button">
-                              <KeyRound size={14} />
-                              重置密码
-                            </button>
-                          </div>
-                        </td>
-                      </tr>
-                    ))}
-                    {!usersPayload?.users.length ? (
-                      <tr>
-                        <td colSpan={7}>暂无账号数据。</td>
-                      </tr>
-                    ) : null}
-                  </tbody>
-                </table>
+                <button
+                  className="button ghost-button"
+                  disabled={saving || !serverBackground}
+                  onClick={handleResetBackground}
+                  type="button"
+                >
+                  恢复预设
+                </button>
               </div>
 
-              {usersPayload ? (
-                <div className="admin-pagination">
-                  <span>
-                    第 {usersPayload.page} / {usersPayload.totalPages} 页 · 共 {usersPayload.total} 个账号
-                  </span>
-                  <div>
-                    <button
-                      className="button ghost-button"
-                      disabled={usersPayload.page <= 1 || usersLoading}
-                      onClick={() => changePage(Math.max(1, usersPayload.page - 1))}
-                      type="button"
-                    >
-                      上一页
-                    </button>
-                    <button
-                      className="button ghost-button"
-                      disabled={usersPayload.page >= usersPayload.totalPages || usersLoading}
-                      onClick={() => changePage(Math.min(usersPayload.totalPages, usersPayload.page + 1))}
-                      type="button"
-                    >
-                      下一页
-                    </button>
-                  </div>
-                </div>
+              {notice ? (
+                <p className="admin-feedback" role="status">
+                  {notice}
+                </p>
               ) : null}
             </section>
 
-            <section className="portal-card admin-card audit-card">
-              <div className="card-title-row">
+            <aside className="portal-card admin-card admin-status">
+              <h2>{serverBackground ? "自定义背景已启用" : "当前使用预设背景"}</h2>
+              <div
+                className="current-background"
+                role="img"
+                aria-label="当前首页背景"
+                style={serverBackground ? { backgroundImage: `url("${serverBackground.src}")` } : undefined}
+              />
+              <dl>
                 <div>
-                  <p>Audit</p>
-                  <h2>操作记录</h2>
+                  <dt>输出比例</dt>
+                  <dd>16:10</dd>
+                </div>
+                <div>
+                  <dt>输出尺寸</dt>
+                  <dd>
+                    {outputWidth} x {outputHeight}
+                  </dd>
+                </div>
+              </dl>
+            </aside>
+          </div>
+
+          <section className="portal-card admin-card users-card" hidden={section !== "账号管理"}>
+            <div className="card-title-row">
+              <div>
+                <h2>账号管理{usersPayload ? ` · ${usersPayload.total}` : ""}</h2>
+              </div>
+            </div>
+
+            <form className="admin-search" onSubmit={submitSearch}>
+              <Search size={18} />
+              <input
+                onChange={(event) => setUserSearch(event.target.value)}
+                aria-label="搜索邮箱或昵称"
+                placeholder="搜索邮箱或昵称"
+                type="search"
+                value={userSearch}
+              />
+              <button className="button ghost-button" disabled={usersLoading} type="submit">
+                搜索
+              </button>
+              <button
+                className="icon-button compact"
+                aria-label="刷新账号"
+                title="刷新账号"
+                disabled={usersLoading}
+                onClick={() => loadUsers(page, userSearch)}
+                type="button"
+              >
+                <RefreshCcw size={16} />
+              </button>
+            </form>
+
+            {userNotice && (
+              <p className="auth-message success" role="status">
+                {userNotice}
+              </p>
+            )}
+            {userError && (
+              <p className="auth-message error" role="alert">
+                {userError}
+              </p>
+            )}
+
+            <dialog
+              className="password-dialog"
+              ref={dialog}
+              onClose={() => {
+                setPasswordUser(null);
+                setNewPassword("");
+              }}
+              aria-labelledby="reset-title"
+            >
+              <form className="tool-form" onSubmit={resetPassword}>
+                <h2 id="reset-title">重置密码</h2>
+                <p>{passwordUser?.email}</p>
+                <PasswordInput
+                  key={passwordUser?.id}
+                  label="新密码"
+                  value={newPassword}
+                  onChange={setNewPassword}
+                  creating
+                />
+                <div className="admin-actions">
+                  <button className="button secondary-button" type="button" onClick={() => dialog.current?.close()}>
+                    取消
+                  </button>
+                  <button className="button primary-button" disabled={mutating} type="submit">
+                    确认重置
+                  </button>
+                </div>
+              </form>
+            </dialog>
+            <div className="admin-table-wrap">
+              <table className="admin-table">
+                <thead>
+                  <tr>
+                    <th>账号</th>
+                    <th>验证</th>
+                    <th>角色</th>
+                    <th>状态</th>
+                    <th>会话</th>
+                    <th>创建</th>
+                    <th>操作</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {usersPayload?.users.map((user) => (
+                    <tr key={user.id}>
+                      <td>
+                        <strong>{user.name}</strong>
+                        <span>{user.email}</span>
+                      </td>
+                      <td>
+                        <span className={`status-pill ${user.emailVerified ? "ok" : "muted"}`}>
+                          {user.emailVerified ? "已验证" : "未验证"}
+                        </span>
+                      </td>
+                      <td>
+                        <span className={`status-pill ${user.role === "admin" ? "admin" : "muted"}`}>
+                          {roleLabel(user.role)}
+                        </span>
+                      </td>
+                      <td>
+                        <span className={`status-pill ${user.banned ? "danger" : "ok"}`}>
+                          {user.banned ? "已停用" : "正常"}
+                        </span>
+                      </td>
+                      <td data-label="会话">{user._count.sessions}</td>
+                      <td data-label="创建">{formatDate(user.createdAt)}</td>
+                      <td>
+                        <div className="table-actions">
+                          <button disabled={mutating || usersLoading} onClick={() => updateRole(user)} type="button">
+                            {user.role === "admin" ? "设为用户" : "设为管理员"}
+                          </button>
+                          <button
+                            disabled={mutating || usersLoading || user.id === session.user.id}
+                            onClick={() => toggleBan(user)}
+                            type="button"
+                          >
+                            {user.banned ? "恢复" : "停用"}
+                          </button>
+                          <button
+                            disabled={mutating || usersLoading || !user._count.sessions}
+                            onClick={() => revokeSessions(user)}
+                            type="button"
+                          >
+                            撤销会话
+                          </button>
+                          <button
+                            disabled={mutating || usersLoading}
+                            onClick={() => {
+                              setPasswordUser(user);
+                              dialog.current?.showModal();
+                            }}
+                            type="button"
+                          >
+                            重置密码
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                  {!usersPayload?.users.length ? (
+                    <tr>
+                      <td colSpan={7}>{usersLoading ? "正在读取账号…" : "没有匹配的账号"}</td>
+                    </tr>
+                  ) : null}
+                </tbody>
+              </table>
+            </div>
+
+            {usersPayload && usersPayload.totalPages > 1 ? (
+              <div className="admin-pagination">
+                <span>
+                  第 {usersPayload.page} / {usersPayload.totalPages} 页 · 共 {usersPayload.total} 个账号
+                </span>
+                <div>
+                  <button
+                    className="button ghost-button"
+                    disabled={usersPayload.page <= 1 || usersLoading}
+                    onClick={() => changePage(Math.max(1, usersPayload.page - 1))}
+                    type="button"
+                  >
+                    上一页
+                  </button>
+                  <button
+                    className="button ghost-button"
+                    disabled={usersPayload.page >= usersPayload.totalPages || usersLoading}
+                    onClick={() => changePage(Math.min(usersPayload.totalPages, usersPayload.page + 1))}
+                    type="button"
+                  >
+                    下一页
+                  </button>
                 </div>
               </div>
-              <div className="audit-list">
-                {usersPayload?.auditLogs.map((log) => (
-                  <div className="audit-item" key={log.id}>
-                    <div>
-                      <strong>{log.action}</strong>
-                      <span>{log.actor?.email ?? "system"}</span>
-                    </div>
-                    <time>{formatDate(log.createdAt)}</time>
-                  </div>
-                ))}
-                {!usersPayload?.auditLogs.length ? <p className="admin-muted">暂无操作记录。</p> : null}
+            ) : null}
+          </section>
+
+          <section className="portal-card admin-card audit-card" hidden={section !== "操作记录"}>
+            <div className="card-title-row">
+              <div>
+                <h2>操作记录</h2>
               </div>
-            </section>
-          </div>
-        )}
-      </section>
-    </div>
+            </div>
+            {userError && (
+              <p role="alert" className="auth-message error">
+                {userError}
+              </p>
+            )}
+            <div className="audit-list">
+              {usersPayload?.auditLogs.map((log) => (
+                <div className="audit-item" key={log.id}>
+                  <div>
+                    <strong>{log.action}</strong>
+                    <span>{log.actor?.email ?? "system"}</span>
+                  </div>
+                  <time>{formatDate(log.createdAt)}</time>
+                </div>
+              ))}
+              {!usersPayload?.auditLogs.length ? <p className="admin-muted">暂无操作记录。</p> : null}
+            </div>
+          </section>
+        </div>
+      )}
+    </main>
   );
 }
