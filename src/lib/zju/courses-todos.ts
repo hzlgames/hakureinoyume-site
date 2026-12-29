@@ -34,7 +34,7 @@ async function readList(client: CoursesClient, path: string, key: string): Promi
 
 export async function getCoursesActivityTodos(client: CoursesClient, now = new Date()): Promise<ZjuTodo[]> {
   const semesters = await readList(client,
-    "/api/my-semesters?fields=id,name,start_date,end_date,is_active", "semesters");
+    "/api/my-semesters?fields=id,name,start_date,end_date", "semesters");
   const semesterIds = activeSemesterIds(semesters, now);
   if (!semesterIds.length) return [];
 
@@ -58,6 +58,12 @@ export async function getCoursesActivityTodos(client: CoursesClient, now = new D
   }
 
   const todos: ZjuTodo[] = [];
+  const inWindow = (start: unknown, end: unknown) => {
+    const startText = readString(start), endText = readString(end);
+    if (startText && !(new Date(startText).getTime() <= now.getTime())) return false;
+    if (endText && !(new Date(endText).getTime() > now.getTime())) return false;
+    return true;
+  };
   // Keep requests bounded; do not hide failed course reads as empty results.
   for (const [courseId, course] of courses) {
     const [activities, exams, classrooms] = await Promise.all([
@@ -65,10 +71,20 @@ export async function getCoursesActivityTodos(client: CoursesClient, now = new D
       readList(client, `/api/courses/${courseId}/exams`, "exams"),
       readList(client, `/api/courses/${courseId}/classroom-list`, "classrooms")
     ]);
-    const tasks: RecordValue[] = [
-      ...activities.filter(item => ["homework", "exam", "questionnaire", "evaluation"].includes(readString(item.type))),
+    const candidates: RecordValue[] = [
+      ...activities,
       ...exams.map(exam => ({ ...exam, type: "exam" }))
     ];
+    const tasks = candidates.filter(item => {
+      if (item.published !== true || item.is_closed === true || item.is_started === false) return false;
+      if (!inWindow(item.start_time, item.end_time)) return false;
+      if (item.type !== "material") {
+        return ["homework", "exam", "questionnaire", "evaluation"].includes(readString(item.type));
+      }
+      const criterion = readString(item.completion_criterion_key).trim();
+      if (!criterion || criterion === "none" || !readString(item.end_time)) return false;
+      return criterion !== "score" || (readNumber(item.score_percentage) ?? 0) < 1;
+    });
     // Empty courses can return 404 for my-completeness: only ask for task state
     // when there are actual tasks to classify.
     const [submissions, examPayload, completeness] = await Promise.all([
@@ -95,12 +111,6 @@ export async function getCoursesActivityTodos(client: CoursesClient, now = new D
     };
     const completedActivities = completedIds("learning_activity");
     const completedExams = completedIds("exam_activity");
-    const inWindow = (start: unknown, end: unknown) => {
-      const startText = readString(start), endText = readString(end);
-      if (startText && !(new Date(startText).getTime() <= now.getTime())) return false;
-      if (endText && !(new Date(endText).getTime() > now.getTime())) return false;
-      return true;
-    };
     const add = (item: RecordValue, type: string, dueAt: string | null, interaction = false) => {
       const id = readNumber(item.id) ?? readString(item.id);
       if (!id) throw new Error("学在浙大学习活动编号缺失。");
@@ -109,11 +119,8 @@ export async function getCoursesActivityTodos(client: CoursesClient, now = new D
         url: interaction ? `https://courses.zju.edu.cn/course/${courseId}/content#/`
           : `https://courses.zju.edu.cn/course/${courseId}/learning-activity#/${id}` });
     };
-    // Reading materials/videos is not a pending submission. Keep task types only.
     for (const item of tasks) {
       const type = readString(item.type);
-      if (item.published !== true || item.is_closed === true || item.is_started === false) continue;
-      if (!inWindow(item.start_time, item.end_time)) continue;
       if (type === "homework" && submittedHomework.has(String(item.id))) continue;
       if (type === "exam" && submittedExams.has(String(item.id))) continue;
       if ((type === "exam" ? completedExams : completedActivities).has(String(item.id))) continue;

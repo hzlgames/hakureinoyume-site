@@ -55,7 +55,7 @@ function fixture(failPath?: string) {
     assert.notEqual(path, "/api/todos", "must not rely on homepage todos");
     if (path === failPath) return new Response("failure", { status: 503 });
     if (path === "/api/my-semesters") {
-      assert.match(url.searchParams.get("fields")!, /start_date,end_date/);
+      assert.equal(url.searchParams.get("fields"), "id,name,start_date,end_date");
       return Response.json({ semesters });
     }
     if (path === "/api/my-courses") {
@@ -80,7 +80,7 @@ function fixture(failPath?: string) {
   return { client, paths };
 }
 
-test("paginates current courses, excludes materials/completed tasks, keeps pending work and interactions", async () => {
+test("paginates current courses, excludes ordinary materials and completed tasks, keeps pending work and interactions", async () => {
   const { client, paths } = fixture();
   const todos = await getCoursesActivityTodos(client, now);
   assert.deepEqual(todos.map(t => t.id), [1179184, 8, 21, 31]);
@@ -89,6 +89,29 @@ test("paginates current courses, excludes materials/completed tasks, keeps pendi
   assert.equal(todos[2].type, "quiz");
   assert.equal(todos[3].courseId, 2);
   assert.equal(paths.filter(p => p === "/api/my-courses").length, 2);
+});
+
+test("only unfinished materials with a completion requirement and a deadline are todos", async () => {
+  const { client, paths } = fixture();
+  const original = client.fetch.bind(client);
+  const due = "2026-09-20T15:59:00Z";
+  const material = (id: number, criterion: string, extra = {}) => ({
+    id, type: "material", published: true, end_time: due, completion_criterion_key: criterion, ...extra
+  });
+  client.fetch = async (url, init) => {
+    if (String(url).endsWith("/1/activities")) return Response.json({ activities: [
+      material(1, "view"), material(2, "none"), material(3, "view"), // already completed
+      material(4, "view", { end_time: null }),
+      material(6, "score", { score_percentage: "1.0" }), material(7, "score", { score_percentage: 0.5 })
+    ] });
+    if (String(url).endsWith("/2/activities")) return Response.json({ activities: [
+      material(8, "none"), material(5, "view", { end_time: now.toISOString() }), material(9, "view", { published: false })
+    ] });
+    return original(url, init);
+  };
+  const todos = await getCoursesActivityTodos(client, now);
+  assert.deepEqual(todos.filter(todo => todo.type === "material").map(todo => todo.id), [1, 7]);
+  assert.ok(!paths.includes("/api/course/2/my-completeness"));
 });
 
 test("failed submission-state reads are surfaced, never turned into false pending tasks", async () => {

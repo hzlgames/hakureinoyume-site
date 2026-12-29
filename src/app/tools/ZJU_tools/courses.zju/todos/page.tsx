@@ -28,6 +28,7 @@ function typeLabel(type: string) {
   const labels: Record<string, string> = {
     homework: "作业",
     interaction: "课堂互动",
+    material: "课程资料",
     "problem-set": "Pintia",
     quiz: "测验"
   };
@@ -81,7 +82,7 @@ export default function ZjuTodosPage() {
     return todos.filter((todo) => {
       if (source !== "all" && todo.source !== source) return false;
       if (!keyword) return true;
-      return `${todo.title} ${todo.courseName} ${todo.type}`.toLowerCase().includes(keyword);
+      return `${todo.title} ${todo.courseName} ${todo.type} ${typeLabel(todo.type)}`.toLowerCase().includes(keyword);
     });
   }, [query, source, todos]);
 
